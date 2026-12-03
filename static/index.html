@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeReel</title>
+<style>
+:root{--bg:#0f1a20;--panel:#182630;--ink:#ece6d6;--dim:#8d9aa0;--bulb:#e8b04b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:14px 28px;background:rgba(15,26,32,.94);backdrop-filter:blur(6px);border-bottom:1px solid #22333e}
+h1{margin:0 12px 0 0;font:700 24px Georgia,serif}
+.tabs button,.btn{background:none;border:1px solid #2c404c;color:var(--ink);padding:7px 16px;border-radius:6px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--bulb);border-color:var(--bulb);color:#1b1608;font-weight:600}
+.btn:hover,.tabs button:hover{border-color:var(--bulb)}
+input[type=search]{flex:1;min-width:160px;max-width:340px;padding:8px 12px;border-radius:6px;border:1px solid #2c404c;background:var(--panel);color:var(--ink);font:inherit}
+#st{color:var(--dim);font-size:14px;margin-left:auto}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px;padding:28px}
+.card{aspect-ratio:2/3;border:0;padding:0;border-radius:6px;overflow:hidden;cursor:pointer;background:var(--panel);transition:transform .15s}
+.card:hover,.card:focus-visible{transform:scale(1.04);outline:2px solid var(--bulb)}
+.card img{width:100%;height:100%;object-fit:cover;display:block}
+.fb{display:flex;align-items:center;justify-content:center;height:100%;padding:12px;text-align:center;font:700 18px Georgia,serif;color:var(--ink);background:linear-gradient(160deg,#25404d,#16252e)}
+#empty{padding:60px 28px;color:var(--dim)}
+#ov{position:fixed;inset:0;z-index:10;background:rgba(5,10,13,.82);display:none;align-items:center;justify-content:center;padding:20px}
+#panel{display:flex;gap:28px;width:min(900px,100%);max-height:90vh;overflow:auto;background:var(--panel);border-radius:10px;padding:26px;transform-origin:top left}
+#panel .poster{flex:0 0 260px;aspect-ratio:2/3;border-radius:6px;overflow:hidden}
+#panel .poster img{width:100%;height:100%;object-fit:cover}
+#info{flex:1;min-width:0}
+#info h2{margin:0;font:700 30px Georgia,serif}
+.yr{color:var(--dim);margin:2px 0 14px}
+.ov{max-width:60ch;color:#cfc9b9}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.btn.play{background:var(--bulb);border-color:var(--bulb);color:#1b1608;font-weight:600}
+select{background:var(--bg);color:var(--ink);border:1px solid #2c404c;border-radius:6px;padding:7px 10px;font:inherit}
+.eps{display:flex;flex-wrap:wrap;gap:8px}
+.eps .btn.on{border-color:var(--bulb);color:var(--bulb)}
+video{width:100%;max-height:56vh;background:#000;border-radius:6px;margin-top:14px}
+.err{color:#f0a08a;margin-top:8px}
+.x{position:absolute;top:14px;right:20px;background:none;border:0;color:var(--ink);font-size:30px;cursor:pointer}
+@media(max-width:700px){#panel{flex-direction:column}#panel .poster{flex-basis:auto;width:50%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>HomeReel</h1>
+  <div class="tabs"><button id="t-movies" class="on">Films</button><button id="t-shows">Séries</button></div>
+  <input type="search" id="q" placeholder="Rechercher un titre">
+  <button class="btn" id="scan">Actualiser la bibliothèque</button>
+  <span id="st"></span>
+</header>
+<main id="grid"></main>
+<div id="ov"><button class="x" id="close" aria-label="Fermer">×</button><div id="panel"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):n==='class'?e.className=v:e.setAttribute(n,v);e.append(...k);return e};
+let lib={movies:[],shows:[]},tab='movies';
+
+const art=(it,cls)=>it.poster?h('img',{src:'/poster/'+it.poster,alt:it.title}):h('div',{class:'fb'},it.title);
+
+function render(){
+  const q=$('#q').value.trim().toLowerCase(),g=$('#grid');g.replaceChildren();
+  const list=lib[tab].filter(i=>i.title.toLowerCase().includes(q));
+  if(!list.length){g.append(h('p',{id:'empty'},lib.movies.length+lib.shows.length?'Aucun résultat.':'Bibliothèque vide : vérifie les dossiers dans config.json puis clique sur « Actualiser la bibliothèque ».'));return}
+  list.forEach(it=>{const c=h('button',{class:'card',title:it.title},art(it));c.onclick=()=>openCard(it,c);g.append(c)});
+}
+
+function openCard(it,card){
+  const p=$('#panel'),ov=$('#ov'),r=card.getBoundingClientRect();
+  p.replaceChildren(h('div',{class:'poster'},art(it)),info(it));
+  ov.style.display='flex';
+  const b=p.getBoundingClientRect(),s=r.width/b.width;
+  p.style.transition='none';p.style.opacity='.4';
+  p.style.transform=`translate(${r.left-b.left}px,${r.top-b.top}px) scale(${s})`;
+  p.offsetHeight;
+  p.style.transition='transform .28s ease,opacity .28s';p.style.transform='none';p.style.opacity='1';
+}
+
+function info(it){
+  const box=h('div',{id:'info'},h('h2',{},it.title),h('div',{class:'yr'},it.year||''),h('p',{class:'ov'},it.overview||'Pas de résumé.'));
+  const player=h('div');
+  const play=id=>{
+    player.replaceChildren();
+    const v=h('video',{controls:'',autoplay:'',src:'/stream/'+id});
+    const err=h('p',{class:'err'});
+    v.onerror=()=>err.textContent='Le navigateur ne lit pas ce format. Utilise « Ouvrir dans le lecteur du PC ».';
+    player.append(v,err,h('div',{class:'row'},ext(id)));
+  };
+  const ext=id=>h('button',{class:'btn',onclick:()=>fetch('/api/open/'+id,{method:'POST'})},'Ouvrir dans le lecteur du PC');
+  if(it.item_id){
+    box.append(h('div',{class:'row'},h('button',{class:'btn play',onclick:()=>play(it.item_id)},'Lecture'),ext(it.item_id)),player);
+  }else{
+    const seasons=Object.keys(it.seasons).sort((a,b)=>a-b),eps=h('div',{class:'eps'});
+    const sel=h('select',{},...seasons.map(s=>h('option',{value:s},'Saison '+s)));
+    const show=()=>{eps.replaceChildren(...it.seasons[sel.value].map(e=>{const b=h('button',{class:'btn'},'Épisode '+(e.episode??'?'));b.onclick=()=>{eps.querySelectorAll('.btn').forEach(x=>x.classList.remove('on'));b.classList.add('on');play(e.item_id)};return b}))};
+    sel.onchange=show;show();
+    box.append(h('div',{class:'row'},sel),eps,player);
+  }
+  return box;
+}
+
+const closeP=()=>{$('#ov').style.display='none';$('#panel').replaceChildren()};
+$('#close').onclick=closeP;
+$('#ov').onclick=e=>{if(e.target.id==='ov')closeP()};
+addEventListener('keydown',e=>{if(e.key==='Escape')closeP()});
+for(const t of['movies','shows'])$('#t-'+t).onclick=()=>{tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='t-'+t));render()};
+$('#q').oninput=render;
+
+async function load(){lib=await(await fetch('/api/library')).json();render()}
+async function poll(){
+  const s=await(await fetch('/api/status')).json();$('#st').textContent=s.msg;
+  if(s.running){setTimeout(poll,1500);if(Math.random()<.3)load()}else load();
+}
+$('#scan').onclick=async()=>{await fetch('/api/scan',{method:'POST'});poll()};
+load();poll();
+</script>
+</body>
+</html>

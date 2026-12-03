@@ -1,0 +1,5 @@
+{
+  "tmdb_api_key": "COLLE_TA_CLE_ICI",
+  "folders": ["D:/Films", "D:/Series"],
+  "port": 5000
+}
