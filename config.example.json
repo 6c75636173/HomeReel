@@ -1,5 +1,9 @@
 {
   "tmdb_api_key": "COLLE_TA_CLE_ICI",
   "folders": ["D:/Films", "D:/Series"],
-  "port": 5000
+  "port": 5000,
+  "open_browser": true,
+  "vlc_path": "",
+  "host": "127.0.0.1",
+  "password": ""
 }
