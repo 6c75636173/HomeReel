@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+- Écran « Qui regarde ? » : profils avec code facultatif, progression et « Continuer » par profil (remplace le mot de passe unique)
+- Lecteur : choix de la langue audio, mixage stéréo, position réglable pendant une conversion
+- Sous-titres intégrés aux `.mkv` (formats texte), avec les `.srt` externes dans une seule liste
+- Lecture directe uniquement quand le navigateur sait lire la vidéo et le son, sinon conversion ffmpeg (la vidéo H.264 est copiée, pas ré-encodée)
+
 ## 1.1.0
 - Correction manuelle d'une mauvaise jaquette (« Ce n'est pas le bon ? »)
 - Noms, résumés et vignettes des épisodes
@@ -10,7 +16,6 @@
 - Tri, filtre par genre, note, image de fond
 - Lanceur `HomeReel.bat`, ouverture automatique du navigateur
 - Accès réseau protégé par mot de passe (optionnel)
-- Script `build_exe.bat` pour créer un `.exe` (expérimental)
 
 ## 1.0.0
 - Première version : scan, jaquettes TMDB, grille, fiche, lecture

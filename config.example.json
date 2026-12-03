@@ -4,6 +4,5 @@
   "port": 5000,
   "open_browser": true,
   "vlc_path": "",
-  "host": "127.0.0.1",
-  "password": ""
+  "host": "127.0.0.1"
 }

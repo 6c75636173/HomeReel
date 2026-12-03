@@ -1,17 +1,13 @@
 # Configuration personnelle : clé API TMDB, mot de passe, chemins de tes disques
 config.json
 .env
+secret.key
 
 # Données générées localement (ta bibliothèque, ta progression, tes jaquettes)
 homereel.db
 library.db
 *.db-journal
 cache/
-
-# Build
-build/
-dist/
-*.spec
 
 # Python
 __pycache__/

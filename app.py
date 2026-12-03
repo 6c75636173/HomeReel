@@ -1,8 +1,9 @@
-import hmac, json, os, re, shutil, sqlite3, subprocess, sys, threading, webbrowser
+import hashlib, hmac, json, os, re, secrets, shutil, sqlite3, subprocess, sys, threading, time, webbrowser
+from datetime import timedelta
 from pathlib import Path
 
 import requests
-from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
+from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory, session
 from guessit import guessit
 
 FROZEN = getattr(sys, "frozen", False)
@@ -39,6 +40,9 @@ def init():
             overview TEXT, still TEXT, PRIMARY KEY(key, season, episode));
         CREATE TABLE IF NOT EXISTS progress(item_id INTEGER PRIMARY KEY, pos REAL, dur REAL,
             seen INTEGER DEFAULT 0, updated TEXT);
+        CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, pin TEXT);
+        CREATE TABLE IF NOT EXISTS watch(profile_id INTEGER, item_id INTEGER, pos REAL, dur REAL,
+            seen INTEGER DEFAULT 0, updated TEXT, PRIMARY KEY(profile_id, item_id));
         """)
 
 
@@ -175,7 +179,7 @@ def scan_files():
             c.execute("INSERT INTO items(path,key,season,episode) VALUES(?,?,?,?)", (path, key, season, ep))
         c.execute("DELETE FROM meta WHERE key NOT IN (SELECT key FROM items)")
         c.execute("DELETE FROM episodes WHERE key NOT IN (SELECT key FROM meta)")
-        c.execute("DELETE FROM progress WHERE item_id NOT IN (SELECT id FROM items)")
+        c.execute("DELETE FROM watch WHERE item_id NOT IN (SELECT id FROM items)")
 
 
 def run_scan(fn=None):
@@ -195,14 +199,107 @@ def run_scan(fn=None):
         status["running"] = False
 
 
-# ---------- Sécurité réseau ----------
+# ---------- Profils et session ----------
+SECRET = BASE / "secret.key"
+if not SECRET.exists():
+    SECRET.write_text(secrets.token_hex(32))
+app.secret_key = SECRET.read_text()
+app.permanent_session_lifetime = timedelta(days=30)
+fails = {}
+PUBLIC = {"index", "static", "profiles_list", "login", "logout", "me"}
+
+
+def hash_pin(pin, salt=None):
+    salt = salt or secrets.token_hex(8)
+    return salt + "$" + hashlib.pbkdf2_hmac("sha256", pin.encode(), salt.encode(), 100_000).hex()
+
+
+def local():
+    return request.remote_addr in ("127.0.0.1", "::1")
+
+
 @app.before_request
 def guard():
-    pw = CFG.get("password")
-    if pw:
-        a = request.authorization
-        if not a or not hmac.compare_digest(a.password or "", pw):
-            return Response("Mot de passe requis", 401, {"WWW-Authenticate": 'Basic realm="HomeReel"'})
+    ep = request.endpoint
+    if ep is None or ep in PUBLIC:
+        return
+    with db() as c:
+        if ep == "profile_create" and (local() or session.get("pid") or not c.execute("SELECT 1 FROM profiles").fetchone()):
+            return
+        if session.get("pid") and c.execute("SELECT 1 FROM profiles WHERE id=?", (session["pid"],)).fetchone():
+            return
+    return jsonify(error="auth"), 401
+
+
+@app.get("/api/profiles")
+def profiles_list():
+    with db() as c:
+        return jsonify([{"id": r["id"], "name": r["name"], "pin": bool(r["pin"])}
+                        for r in c.execute("SELECT * FROM profiles ORDER BY id")])
+
+
+@app.get("/api/me")
+def me():
+    with db() as c:
+        r = c.execute("SELECT id, name FROM profiles WHERE id=?", (session.get("pid"),)).fetchone()
+    return jsonify(dict(r) if r else None)
+
+
+@app.post("/api/login")
+def login():
+    d = request.get_json(silent=True) or {}
+    ip = request.remote_addr
+    n, until = fails.get(ip, (0, 0))
+    if until > time.time():
+        return jsonify(error="Trop d'essais : réessaie dans 30 secondes."), 429
+    with db() as c:
+        r = c.execute("SELECT * FROM profiles WHERE id=?", (d.get("id"),)).fetchone()
+    if not r:
+        return jsonify(error="Profil inconnu"), 404
+    if r["pin"] and not hmac.compare_digest(hash_pin(str(d.get("pin", "")), r["pin"].split("$")[0]), r["pin"]):
+        fails[ip] = (0, time.time() + 30) if n + 1 >= 5 else (n + 1, 0)
+        return jsonify(error="Code incorrect"), 403
+    fails.pop(ip, None)
+    session.permanent = True
+    session["pid"] = r["id"]
+    return jsonify(ok=True)
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+
+@app.post("/api/profiles")
+def profile_create():
+    d = request.get_json(silent=True) or {}
+    name, pin = str(d.get("name", "")).strip()[:24], str(d.get("pin", "")).strip()
+    if not name:
+        return jsonify(error="Nom requis"), 400
+    try:
+        with db() as c:
+            first_one = not c.execute("SELECT 1 FROM profiles").fetchone()
+            cur = c.execute("INSERT INTO profiles(name, pin) VALUES(?,?)", (name, hash_pin(pin) if pin else None))
+            if first_one:  # reprend la progression de la version précédente
+                c.execute("INSERT OR IGNORE INTO watch SELECT ?, item_id, pos, dur, seen, updated FROM progress", (cur.lastrowid,))
+    except sqlite3.IntegrityError:
+        return jsonify(error="Ce nom existe déjà"), 409
+    if not session.get("pid"):
+        session.permanent = True
+        session["pid"] = cur.lastrowid
+    return jsonify(ok=True)
+
+
+@app.delete("/api/profiles/<int:i>")
+def profile_delete(i):
+    if session.get("pid") != i:
+        abort(403)
+    with db() as c:
+        c.execute("DELETE FROM profiles WHERE id=?", (i,))
+        c.execute("DELETE FROM watch WHERE profile_id=?", (i,))
+    session.clear()
+    return jsonify(ok=True)
 
 
 # ---------- Routes ----------
@@ -222,7 +319,8 @@ def library():
     with db() as c:
         metas = {r["key"]: dict(r) for r in c.execute("SELECT * FROM meta")}
         rows = c.execute("""SELECT i.*, p.pos, p.dur, p.seen, p.updated FROM items i
-            LEFT JOIN progress p ON p.item_id=i.id ORDER BY i.season, i.episode, i.path""").fetchall()
+            LEFT JOIN watch p ON p.item_id=i.id AND p.profile_id=? ORDER BY i.season, i.episode, i.path""",
+                            (session["pid"],)).fetchall()
         eps = {(r["key"], r["season"], r["episode"]): r for r in c.execute("SELECT * FROM episodes")}
     movies, shows, cont = {}, {}, []
     for it in rows:
@@ -261,15 +359,87 @@ def stream(i):
     return send_file(path_of(i), conditional=True)
 
 
+PROBE = {}
+LANGS = {"fre": "Français", "fra": "Français", "eng": "Anglais", "spa": "Espagnol", "ger": "Allemand",
+         "deu": "Allemand", "ita": "Italien", "jpn": "Japonais", "por": "Portugais", "rus": "Russe",
+         "kor": "Coréen", "chi": "Chinois", "zho": "Chinois", "ara": "Arabe", "dut": "Néerlandais", "nld": "Néerlandais"}
+CODECS = {"ac3": "AC3", "eac3": "E-AC3", "dts": "DTS", "truehd": "TrueHD", "aac": "AAC", "mp3": "MP3",
+          "opus": "Opus", "flac": "FLAC", "vorbis": "Vorbis"}
+CHANS = {1: "Mono", 2: "Stéréo", 6: "5.1", 8: "7.1"}
+WEB_AUDIO = {"aac", "mp3", "opus", "vorbis", "flac"}
+TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
+
+
+def probe(i):
+    """Lit les pistes du fichier avec ffprobe (résultat gardé en mémoire)."""
+    if i in PROBE:
+        return PROBE[i]
+    r = {"ok": False, "dur": 0, "vok": False, "vcopy": False, "audio": [], "subs": []}
+    fp, p = shutil.which("ffprobe"), path_of(i)
+    if fp and Path(p).is_file():
+        try:
+            d = json.loads(subprocess.run([fp, "-v", "error", "-print_format", "json", "-show_streams",
+                                           "-show_format", p], capture_output=True, timeout=60).stdout)
+        except (subprocess.SubprocessError, ValueError):
+            d = None
+        if d:
+            r["ok"], r["dur"] = True, float(d.get("format", {}).get("duration") or 0)
+            na = ns = 0
+            vdone = False
+            for st in d.get("streams", []):
+                t, c = st.get("codec_type"), st.get("codec_name", "")
+                tags, disp = st.get("tags") or {}, st.get("disposition") or {}
+                code = (tags.get("language") or "").lower()
+                lang = LANGS.get(code) or code.upper() or "Inconnu"
+                title = f" · {tags['title']}" if tags.get("title") else ""
+                if t == "video" and not vdone:
+                    vdone = True
+                    r["vcopy"] = c == "h264" and st.get("pix_fmt") == "yuv420p"
+                    r["vok"] = r["vcopy"] or c in ("vp9", "av1")
+                elif t == "audio":
+                    r["audio"].append({"n": na, "default": bool(disp.get("default")), "web": c in WEB_AUDIO,
+                                       "label": f"{lang} · {CODECS.get(c, c.upper())} {CHANS.get(st.get('channels'), '')}".strip() + title})
+                    na += 1
+                elif t == "subtitle":
+                    if c in TEXT_SUBS:
+                        r["subs"].append({"n": ns, "label": lang + (" (forcé)" if disp.get("forced") else "") + title})
+                    ns += 1
+    PROBE[i] = r
+    return r
+
+
+def ext_subs(i):
+    p = Path(path_of(i))
+    if p.is_dir() or p.suffix.lower() == ".iso":
+        return []
+    return sorted(f for f in p.parent.iterdir() if f.suffix.lower() == ".srt" and f.stem.startswith(p.stem))
+
+
+@app.get("/api/tracks/<int:i>")
+def tracks(i):
+    r, p = probe(i), Path(path_of(i))
+    p_stem = p.stem
+    subs = [{"label": f.stem[len(p_stem):].strip(". _-") or "Sous-titres", "url": f"/sub/{i}/ext/{n}"}
+            for n, f in enumerate(ext_subs(i))]
+    subs += [{"label": s["label"] + " (intégré)", "url": f"/sub/{i}/emb/{s['n']}"} for s in r["subs"]]
+    return jsonify(ok=r["ok"], dur=r["dur"], vok=r["vok"], audio=r["audio"], subs=subs,
+                   default=next((a["n"] for a in r["audio"] if a["default"]), 0),
+                   container=p.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm", ".mkv"))
+
+
 @app.get("/transcode/<int:i>")
 def transcode(i):
     ff = shutil.which("ffmpeg")
     if not ff:
         abort(404)
-    proc = subprocess.Popen([ff, "-loglevel", "error", "-i", path_of(i), "-c:v", "libx264", "-preset", "veryfast",
-                             "-crf", "23", "-c:a", "aac", "-ac", "2", "-movflags",
-                             "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"],
-                            stdout=subprocess.PIPE)
+    r = probe(i)
+    a, t = request.args.get("a", 0, int), request.args.get("t", 0, float)
+    cmd = [ff, "-loglevel", "error"] + (["-ss", str(t)] if t > 0 else [])
+    cmd += ["-i", path_of(i), "-map", "0:v:0", "-map", f"0:a:{a}?"]
+    cmd += ["-c:v", "copy"] if r["vcopy"] else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "aac", "-b:a", "192k"] + (["-ac", "2"] if request.args.get("mix") == "stereo" else [])
+    cmd += ["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
 
     def gen():
         try:
@@ -280,28 +450,37 @@ def transcode(i):
     return Response(gen(), mimetype="video/mp4")
 
 
-def srt_files(i):
-    p = Path(path_of(i))
-    if p.is_dir() or p.suffix.lower() == ".iso":
-        return []
-    return sorted(f for f in p.parent.iterdir() if f.suffix.lower() == ".srt" and f.stem.startswith(p.stem))
+def shift(vtt, t):
+    """Décale les sous-titres de t secondes (lecture reprise en milieu de film)."""
+    if not t:
+        return vtt
+
+    def f(m):
+        ms = max(0, round((int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + int(m[4]) / 1000 - t) * 1000))
+        return "%02d:%02d:%02d.%03d" % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
+    return re.sub(r"(\d+):(\d+):(\d+)\.(\d{3})", f, vtt)
 
 
-@app.get("/api/subs/<int:i>")
-def subs(i):
-    p = Path(path_of(i))
-    return jsonify([{"label": f.stem[len(p.stem):].strip(". _-") or "Sous-titres", "url": f"/sub/{i}/{n}"}
-                    for n, f in enumerate(srt_files(i))])
-
-
-@app.get("/sub/<int:i>/<int:n>")
-def sub(i, n):
-    raw = srt_files(i)[n].read_bytes()
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = raw.decode("cp1252", errors="replace")
-    return Response("WEBVTT\n\n" + re.sub(r"(\d+:\d+:\d+),(\d+)", r"\1.\2", text), mimetype="text/vtt")
+@app.get("/sub/<int:i>/<kind>/<int:n>")
+def sub(i, kind, n):
+    if kind == "ext":
+        raw = ext_subs(i)[n].read_bytes()
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", errors="replace")
+        vtt = "WEBVTT\n\n" + re.sub(r"(\d+:\d+:\d+),(\d+)", r"\1.\2", text)
+    else:
+        f = CACHE / f"sub_{i}_{n}.vtt"
+        if not f.exists():
+            ff = shutil.which("ffmpeg") or abort(404)
+            out = subprocess.run([ff, "-loglevel", "error", "-i", path_of(i), "-map", f"0:s:{n}", "-f", "webvtt", "pipe:1"],
+                                 capture_output=True).stdout
+            if not out:
+                abort(500)
+            f.write_bytes(out)
+        vtt = f.read_text(encoding="utf-8", errors="replace")
+    return Response(shift(vtt, request.args.get("t", 0, float)), mimetype="text/vtt")
 
 
 @app.post("/api/open/<int:i>")
@@ -326,9 +505,9 @@ def progress(i):
     pos, dur = float(d.get("pos", 0)), float(d.get("dur", 0))
     seen = int(d.get("seen", 0) or (dur > 0 and pos / dur > 0.92))
     with db() as c:
-        c.execute("""INSERT INTO progress VALUES(?,?,?,?,datetime('now')) ON CONFLICT(item_id) DO UPDATE SET
-                     pos=excluded.pos, dur=excluded.dur, seen=MAX(progress.seen, excluded.seen),
-                     updated=excluded.updated""", (i, 0 if seen else pos, dur, seen))
+        c.execute("""INSERT INTO watch VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(profile_id, item_id) DO UPDATE SET
+                     pos=excluded.pos, dur=excluded.dur, seen=MAX(watch.seen, excluded.seen),
+                     updated=excluded.updated""", (session["pid"], i, 0 if seen else pos, dur, seen))
     return jsonify(ok=True)
 
 
@@ -336,8 +515,8 @@ def progress(i):
 def set_seen(i):
     s = int((request.get_json(silent=True) or {}).get("seen", 1))
     with db() as c:
-        c.execute("""INSERT INTO progress VALUES(?,0,0,?,datetime('now')) ON CONFLICT(item_id)
-                     DO UPDATE SET seen=excluded.seen, pos=0""", (i, s))
+        c.execute("""INSERT INTO watch VALUES(?,?,0,0,?,datetime('now')) ON CONFLICT(profile_id, item_id)
+                     DO UPDATE SET seen=excluded.seen, pos=0""", (session["pid"], i, s))
     return jsonify(ok=True)
 
 
@@ -384,8 +563,8 @@ def get_status():
 if __name__ == "__main__":
     init()
     host, port = CFG.get("host", "127.0.0.1"), CFG.get("port", 5000)
-    if host != "127.0.0.1" and not CFG.get("password"):
-        sys.exit("Pour ouvrir HomeReel au réseau, définis un « password » dans config.json.")
+    if host != "127.0.0.1":
+        print("HomeReel est ouvert au réseau local : donne un code à tes profils.")
     threading.Thread(target=run_scan, daemon=True).start()
     if CFG.get("open_browser", True):
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()

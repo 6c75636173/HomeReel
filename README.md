@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.1.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.2.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -11,9 +11,11 @@ Version actuelle : **1.1.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 - Fiche détaillée au clic, avec noms, résumés et vignettes des épisodes
 - Correction en un clic d'une mauvaise jaquette
 - Reprise de lecture, « vu / non vu », rangée « Continuer », épisode suivant automatique
-- Sous-titres `.srt`, tri, filtre par genre, recherche
+- Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
+- Lecteur intégré : choix de la langue audio, mixage stéréo, sous-titres externes (`.srt`) et intégrés aux `.mkv`
+- Tri, filtre par genre, recherche
 - Lecture dans le navigateur (conversion ffmpeg si besoin) ou dans ton lecteur habituel
-- Accès depuis un téléphone ou une TV du réseau local, protégé par mot de passe
+- Accès depuis un téléphone ou une TV du réseau local
 - Aucun compte, aucun serveur externe : seules les requêtes TMDB sortent de ton PC
 
 ## Transparence : projet réalisé avec une IA
@@ -45,29 +47,34 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 | `open_browser` | Ouvre le navigateur au lancement |
 | `vlc_path` | Chemin de VLC pour « Ouvrir dans le lecteur du PC » (sinon lecteur par défaut) |
 | `host` | `127.0.0.1` : ce PC seulement. `0.0.0.0` : tout le réseau local |
-| `password` | Obligatoire si `host` n'est pas `127.0.0.1`. L'identifiant est libre, seul le mot de passe est vérifié |
 
 ## Accès depuis un téléphone ou une TV
 
-1. Dans `config.json`, mets `"host": "0.0.0.0"` et un `"password"` solide, puis relance HomeReel. La console doit afficher `Running on all addresses (0.0.0.0)`.
+1. Dans `config.json`, mets `"host": "0.0.0.0"`, puis relance HomeReel. La console doit afficher `Running on all addresses (0.0.0.0)`.
 2. Trouve l'adresse du PC avec `ipconfig` : prends l'**adresse IPv4 de la carte Wi-Fi ou Ethernet réellement connectée** (par exemple `192.168.1.49`). Ignore les cartes virtuelles (VirtualBox, VPN…) sans passerelle.
 3. Autorise le port dans le pare-feu, avec PowerShell lancé **en administrateur** :
    ```
    New-NetFirewallRule -DisplayName "HomeReel" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
    ```
    La règle ne s'applique qu'aux réseaux classés **Privé** et aux appareils du même réseau. Vérifie avec `Get-NetConnectionProfile` que ton Wi-Fi est bien en `Private`.
-4. Sur le téléphone, connecté au **même Wi-Fi** (pas en 4G/5G, sans VPN, pas sur un réseau « invité »), ouvre `http://192.168.1.49:5000` avec l'adresse de ton PC. Saisis le mot de passe.
+4. Sur le téléphone, connecté au **même Wi-Fi** (pas en 4G/5G, sans VPN, pas sur un réseau « invité »), ouvre `http://192.168.1.49:5000` avec l'adresse de ton PC. Choisis ton profil.
 
 À savoir :
 - `127.0.0.1` désigne toujours l'appareil sur lequel tu tapes l'adresse : sur un téléphone, il ne mène jamais au PC.
 - L'adresse du PC peut changer au redémarrage de la box. Refais `ipconfig` si le téléphone ne trouve plus rien.
+- Sans code, n'importe qui sur ton réseau peut ouvrir un profil : mets un code aux profils si des invités se connectent à ton Wi-Fi. La connexion reste en HTTP, le code n'est donc pas une vraie protection.
 - **N'expose jamais HomeReel sur internet** (pas de redirection de port sur ta box).
 - Le bouton « Ouvrir dans le lecteur du PC » ne fonctionne que sur le PC qui héberge l'application.
 
+## Profils
+
+Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif, la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
+
 ## Lecture
 
-- **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Pas de saut dans la vidéo pendant une conversion. Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
-- **Sous-titres** : un `.srt` placé à côté de la vidéo, avec le même début de nom (`Film.mkv`, `Film.fr.srt`), est proposé dans le lecteur.
+- **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Pendant une conversion, la barre de position sous la vidéo remplace celle du lecteur. Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
+- **Audio** : le lecteur liste les pistes du fichier (par exemple « Français · AC3 5.1 »). Changer de piste ou choisir le mixage stéréo lance une conversion ffmpeg à partir de l'endroit où tu en es. Il faut **ffmpeg et ffprobe** (installés ensemble).
+- **Sous-titres** : les `.srt` placés à côté de la vidéo (`Film.mkv`, `Film.fr.srt`) et les sous-titres texte intégrés aux `.mkv`, au choix dans le lecteur. L'extraction d'un sous-titre intégré peut prendre un moment la première fois.
 - **DVD non convertis** : les `.iso` et les dossiers `VIDEO_TS` sont listés et s'ouvrent dans VLC (renseigne `vlc_path`).
 
 ## Comment ça marche
@@ -98,7 +105,8 @@ Plus les noms sont propres, plus la reconnaissance est fiable.
 | Aucune jaquette | Vérifie la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifie aussi que `cache/` se remplit |
 | Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
 | Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
-| Le serveur refuse de démarrer | Avec `host` ouvert au réseau, un `password` non vide est obligatoire |
+| Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
+| Code de profil perdu | Supprime `homereel.db` (la bibliothèque est reconstruite au prochain scan, la progression est perdue) |
 | La vidéo ne se lit pas | Installe ffmpeg, ou utilise « Ouvrir dans le lecteur du PC » |
 
 **Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. Lance l'application avec Python.
@@ -106,13 +114,12 @@ Plus les noms sont propres, plus la reconnaissance est fiable.
 ## Limites connues
 
 - Pas de regroupement des films en sagas
-- Les sous-titres intégrés aux `.mkv` ne sont pas lus (seuls les `.srt` externes)
-- Reprise de lecture non disponible pendant une conversion ffmpeg
-- Un seul profil : la progression de lecture est partagée entre tous les appareils
+- Sous-titres intégrés : seuls les formats texte sont gérés (pas les sous-titres image des DVD et Blu-ray, de type PGS)
+- Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
 ## Fichiers personnels (non versionnés)
 
-`config.json` (clé API, mot de passe, chemins), `homereel.db` et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB ni ton mot de passe.
+`config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression) et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB.
 
 ## Crédits
 
