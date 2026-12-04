@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.2.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.2.2** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -108,6 +108,7 @@ Plus les noms sont propres, plus la reconnaissance est fiable.
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
 | Code de profil perdu | Supprime `homereel.db` (la bibliothèque est reconstruite au prochain scan, la progression est perdue) |
 | La vidéo ne se lit pas | Installe ffmpeg, ou ouvre-la dans un lecteur externe (bouton « Ouvrir dans le lecteur… ») |
+| Pas de son sur le téléphone (volume grisé) | Le film a un son AC3 ou DTS que le navigateur du téléphone ne lit pas : installe ffmpeg sur le PC (conversion automatique en stéréo), ou ouvre-le dans VLC |
 | Le bouton « lecteur du téléphone » n'ouvre rien | Installe VLC ou MX Player ; sans application compatible, la vidéo s'ouvre dans le navigateur |
 
 **Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. Lance l'application avec Python.

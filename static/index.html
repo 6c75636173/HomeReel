@@ -81,6 +81,7 @@ const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Objec
 const J=(u,o)=>fetch(u,o).then(r=>{if(r.status===401){showLogin();throw 0}return r.json()});
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 let lib={movies:[],shows:[],cont:[]},tab='movies',idx={},ME={local:false};
+const MOBILE=/Android|iPhone|iPad/i.test(navigator.userAgent);
 const art=it=>it.poster?h('img',{src:'/poster/'+it.poster,alt:it.title}):h('div',{class:'fb'},it.title);
 const SORTS={az:(a,b)=>a.title.localeCompare(b.title),year:(a,b)=>(b.year||0)-(a.year||0),new:(a,b)=>b.added-a.added,note:(a,b)=>(b.vote||0)-(a.vote||0)};
 
@@ -121,7 +122,7 @@ function info(it){
   async function play(id){
     player.replaceChildren();const e=idx[id];
     if(e.ext_only){player.append(h('p',{class:'ov'},'Image DVD : elle s’ouvre dans le lecteur du PC (VLC conseillé).'),h('div',{class:'row'},ext(id)));return}
-    const T=await J('/api/tracks/'+id).catch(()=>({ok:false,audio:[],subs:[],dur:0,default:0}));
+    const T=await J('/api/tracks/'+id).catch(()=>({ok:false,ff:true,audio:[],subs:[],dur:0,default:0}));
     const v=h('video',{controls:'',autoplay:''}),note=h('p',{class:'err'}),slider=h('input',{type:'range',min:0,max:T.dur||1,step:1,value:0,hidden:''});
     const aSel=h('select',{title:'Langue'},...T.audio.map(a=>h('option',{value:a.n},a.label))),
       mSel=h('select',{title:'Mixage'},h('option',{value:'original'},'Son d’origine'),h('option',{value:'stereo'},'Stéréo (compatible téléphone)')),
@@ -137,10 +138,16 @@ function info(it){
       v.append(h('track',{kind:'subtitles',label:s.label,src:url,default:''}));v.textTracks[0].mode='showing'};
     const start=at=>{
       if(canDirect()&&!force){mode='direct';off=0;slider.hidden=true;v.onloadedmetadata=()=>{if(at>1)v.currentTime=at};v.src='/stream/'+id}
-      else{mode='trans';off=at;v.onloadedmetadata=null;slider.hidden=!T.dur;slider.value=at;v.src=`/transcode/${id}?a=${aSel.value||0}&mix=${mSel.value}&t=${at}`}
+      else{mode='trans';off=at;v.onloadedmetadata=null;slider.hidden=!T.dur;slider.value=at;v.src=`/transcode/${id}?a=${aSel.value||0}&mix=${MOBILE||mSel.value==='stereo'?'stereo':'original'}&t=${at}`}
       loadSub()};
     v.ontimeupdate=()=>{slider.value=abs();if(Date.now()-t>5000){t=Date.now();save(id,abs(),T.dur||v.duration)}};
     v.onended=()=>{const d=T.dur||v.duration;save(id,d,d,1);onNext(id)};
+    // Son illisible (AC3/DTS sur téléphone) : le volume est grisé, on bascule en conversion
+    const silent=()=>v.webkitAudioDecodedByteCount===0||(v.audioTracks&&v.audioTracks.length===0);let chk=0;
+    v.onplaying=()=>{clearTimeout(chk);if(mode!=='direct'||force||(T.ok&&!T.audio.length))return;
+      chk=setTimeout(()=>{if(v.paused||v.muted||!silent())return;
+        if(T.ff){force=true;note.textContent='Son non lu par ce navigateur : conversion à la volée.';start(abs())}
+        else note.textContent='Ce film a un son que ce navigateur ne sait pas lire (AC3/DTS). Installe ffmpeg sur le PC, ou ouvre-le dans VLC.'},3000)};
     v.onerror=()=>{if(mode==='direct'&&!force){force=true;note.textContent='Format non lu par le navigateur : conversion à la volée (ffmpeg requis).';start(abs());return}
       note.textContent='Lecture impossible : installe ffmpeg ou utilise « Ouvrir dans le lecteur du PC ».'};
     aSel.onchange=mSel.onchange=()=>start(abs());sSel.onchange=loadSub;slider.onchange=()=>start(+slider.value);

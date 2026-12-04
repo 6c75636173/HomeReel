@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+- Sur téléphone, détection d'un film sans son lisible (AC3/DTS) et conversion automatique avec ffmpeg
+- Les conversions faites pour un téléphone sont toujours en stéréo
+
 ## 1.2.1
 - Sur téléphone, le bouton « Ouvrir dans le lecteur du téléphone » ouvre la vidéo dans l'application de lecture (lien temporaire de 6 h)
 - Bouton « Plein écran » dans le lecteur intégré, avec passage automatique en paysage sur mobile

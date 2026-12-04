@@ -438,7 +438,7 @@ def tracks(i):
     subs = [{"label": f.stem[len(p_stem):].strip(". _-") or "Sous-titres", "url": f"/sub/{i}/ext/{n}"}
             for n, f in enumerate(ext_subs(i))]
     subs += [{"label": s["label"] + " (intégré)", "url": f"/sub/{i}/emb/{s['n']}"} for s in r["subs"]]
-    return jsonify(ok=r["ok"], dur=r["dur"], vok=r["vok"], audio=r["audio"], subs=subs,
+    return jsonify(ok=r["ok"], ff=bool(shutil.which("ffmpeg")), dur=r["dur"], vok=r["vok"], audio=r["audio"], subs=subs,
                    default=next((a["n"] for a in r["audio"] if a["default"]), 0),
                    container=p.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm", ".mkv"))
 
