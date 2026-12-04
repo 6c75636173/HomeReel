@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.3
+- Menu « Ouvrir dans un lecteur » sur téléphone : VLC, MX Player, menu Android, copie du lien, navigateur
+
 ## 1.2.2
 - Sur téléphone, détection d'un film sans son lisible (AC3/DTS) et conversion automatique avec ffmpeg
 - Les conversions faites pour un téléphone sont toujours en stéréo

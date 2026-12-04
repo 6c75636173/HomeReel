@@ -117,7 +117,7 @@ const save=(id,pos,dur,seen=0)=>{if(!dur||!isFinite(dur))return;const e=idx[id];
 
 function info(it){
   const box=h('div',{id:'info'},h('h2',{},it.title),h('div',{class:'yr'},[it.year,it.genres,it.vote?'★ '+it.vote.toFixed(1):''].filter(Boolean).join(' · ')),h('p',{class:'ov'},it.overview||'Pas de résumé.'));
-  const player=h('div'),ext=id=>ME.local?h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC'):h('button',{class:'btn',onclick:()=>openExt(id)},/Android|iPhone|iPad/i.test(navigator.userAgent)?'Ouvrir dans le lecteur du téléphone':'Ouvrir dans un lecteur externe');
+  const player=h('div'),ext=id=>ME.local?h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC'):extMenu(id);
   let onNext=()=>{};
   async function play(id){
     player.replaceChildren();const e=idx[id];
@@ -177,9 +177,22 @@ function info(it){
   return box;
 }
 
-async function openExt(id){
-  const {k}=await J('/api/link/'+id),u=`${location.host}/stream/${id}?k=${k}`,full=`${location.protocol}//${u}`;
-  location.href=/Android/i.test(navigator.userAgent)?`intent://${u}#Intent;scheme=${location.protocol.slice(0,-1)};type=video/*;S.browser_fallback_url=${encodeURIComponent(full)};end`:full;
+async function openExt(id,app){
+  const {k}=await J('/api/link/'+id),u=`${location.host}/stream/${id}?k=${k}`,full=`${location.protocol}//${u}`,android=/Android/i.test(navigator.userAgent);
+  const intent=(pkg,fb)=>`intent://${u}#Intent;scheme=${location.protocol.slice(0,-1)};${pkg?'package='+pkg+';':''}type=video/*;${fb?'S.browser_fallback_url='+encodeURIComponent(full)+';':''}end`;
+  if(app==='copy'){const t=h('textarea');t.value=full;document.body.append(t);t.select();document.execCommand('copy');t.remove();
+    return 'Lien copié (valable 6 h). Dans ton lecteur, ouvre « Flux réseau » et colle-le.'}
+  if(app==='vlc')location.href=android?intent('org.videolan.vlc'):'vlc-x-callback://x-callback-url/stream?url='+encodeURIComponent(full);
+  else if(app==='mx')location.href=intent('com.mxtech.videoplayer.ad');
+  else if(app==='any')location.href=intent('',true);
+  else location.href=full;
+  return '';
+}
+function extMenu(id){
+  const msg=h('p',{class:'ov'}),menu=h('div',{class:'row',hidden:''}),
+    item=(label,app)=>h('button',{class:'btn',onclick:async()=>{msg.textContent=await openExt(id,app)}},label);
+  menu.append(...(MOBILE?[item('VLC','vlc')]:[]),...(/Android/i.test(navigator.userAgent)?[item('MX Player','mx'),item('Autre application…','any')]:[]),item('Copier le lien','copy'),item('Navigateur','web'));
+  return h('div',{},h('button',{class:'btn',onclick:()=>{menu.hidden=!menu.hidden}},'Ouvrir dans un lecteur ▾'),menu,msg);
 }
 const closeP=()=>{$('#ov').style.display='none';$('#panel').replaceChildren()};
 $('#close').onclick=closeP;$('#ov').onclick=e=>{if(e.target.id==='ov')closeP()};
