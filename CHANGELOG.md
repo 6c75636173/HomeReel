@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+- Sur téléphone, le bouton « Ouvrir dans le lecteur du téléphone » ouvre la vidéo dans l'application de lecture (lien temporaire de 6 h)
+- Bouton « Plein écran » dans le lecteur intégré, avec passage automatique en paysage sur mobile
+
 ## 1.2.0
 - Écran « Qui regarde ? » : profils avec code facultatif, progression et « Continuer » par profil (remplace le mot de passe unique)
 - Lecteur : choix de la langue audio, mixage stéréo, position réglable pendant une conversion

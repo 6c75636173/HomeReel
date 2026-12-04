@@ -218,11 +218,27 @@ def local():
     return request.remote_addr in ("127.0.0.1", "::1")
 
 
+def sign(i, exp):
+    return hmac.new(app.secret_key.encode(), f"{i}:{exp}".encode(), "sha256").hexdigest()[:32]
+
+
+@app.get("/api/link/<int:i>")
+def link(i):
+    """Lien temporaire (6 h) pour ouvrir un film dans un lecteur externe, qui n'a pas ta session."""
+    exp = int(time.time()) + 6 * 3600
+    return jsonify(k=f"{exp}.{sign(i, exp)}")
+
+
 @app.before_request
 def guard():
     ep = request.endpoint
     if ep is None or ep in PUBLIC:
         return
+    k = request.args.get("k", "")
+    if ep == "stream" and "." in k:  # lien signé pour un lecteur externe
+        exp, sig = k.split(".", 1)
+        if exp.isdigit() and int(exp) > time.time() and hmac.compare_digest(sig, sign(request.view_args["i"], exp)):
+            return
     with db() as c:
         if ep == "profile_create" and (local() or session.get("pid") or not c.execute("SELECT 1 FROM profiles").fetchone()):
             return
@@ -242,7 +258,7 @@ def profiles_list():
 def me():
     with db() as c:
         r = c.execute("SELECT id, name FROM profiles WHERE id=?", (session.get("pid"),)).fetchone()
-    return jsonify(dict(r) if r else None)
+    return jsonify({**dict(r), "local": local()} if r else None)
 
 
 @app.post("/api/login")

@@ -80,7 +80,7 @@ const $=s=>document.querySelector(s);
 const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a))n.startsWith('on')?e.addEventListener(n.slice(2),v):n==='class'?e.className=v:e.setAttribute(n,v);e.append(...k);return e};
 const J=(u,o)=>fetch(u,o).then(r=>{if(r.status===401){showLogin();throw 0}return r.json()});
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
-let lib={movies:[],shows:[],cont:[]},tab='movies',idx={};
+let lib={movies:[],shows:[],cont:[]},tab='movies',idx={},ME={local:false};
 const art=it=>it.poster?h('img',{src:'/poster/'+it.poster,alt:it.title}):h('div',{class:'fb'},it.title);
 const SORTS={az:(a,b)=>a.title.localeCompare(b.title),year:(a,b)=>(b.year||0)-(a.year||0),new:(a,b)=>b.added-a.added,note:(a,b)=>(b.vote||0)-(a.vote||0)};
 
@@ -116,7 +116,7 @@ const save=(id,pos,dur,seen=0)=>{if(!dur||!isFinite(dur))return;const e=idx[id];
 
 function info(it){
   const box=h('div',{id:'info'},h('h2',{},it.title),h('div',{class:'yr'},[it.year,it.genres,it.vote?'★ '+it.vote.toFixed(1):''].filter(Boolean).join(' · ')),h('p',{class:'ov'},it.overview||'Pas de résumé.'));
-  const player=h('div'),ext=id=>h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC');
+  const player=h('div'),ext=id=>ME.local?h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC'):h('button',{class:'btn',onclick:()=>openExt(id)},/Android|iPhone|iPad/i.test(navigator.userAgent)?'Ouvrir dans le lecteur du téléphone':'Ouvrir dans un lecteur externe');
   let onNext=()=>{};
   async function play(id){
     player.replaceChildren();const e=idx[id];
@@ -145,7 +145,9 @@ function info(it){
       note.textContent='Lecture impossible : installe ffmpeg ou utilise « Ouvrir dans le lecteur du PC ».'};
     aSel.onchange=mSel.onchange=()=>start(abs());sSel.onchange=loadSub;slider.onchange=()=>start(+slider.value);
     const seen=h('button',{class:'btn',onclick:async()=>{e.seen=e.seen?0:1;e.pos=0;await post('/api/seen/'+id,{seen:e.seen});seen.textContent=e.seen?'Marquer non vu':'Marquer vu';render()}},e.seen?'Marquer non vu':'Marquer vu');
-    player.append(v,note,h('div',{class:'row'},aSel,mSel,sSel),slider,h('div',{class:'row'},ext(id),seen));
+    v.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement===v)screen.orientation?.lock?.('landscape')?.catch(()=>{});else screen.orientation?.unlock?.()});
+    const fs=h('button',{class:'btn',onclick:()=>{if(v.requestFullscreen)v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()}},'Plein écran');
+    player.append(v,note,h('div',{class:'row'},aSel,mSel,sSel),slider,h('div',{class:'row'},fs,ext(id),seen));
     start(e.pos>20?e.pos:0);
   }
   if(it.item_id){box.append(h('div',{class:'row'},h('button',{class:'btn play',onclick:()=>play(it.item_id)},'Lecture'),ext(it.item_id)),player);box.start=play}
@@ -168,6 +170,10 @@ function info(it){
   return box;
 }
 
+async function openExt(id){
+  const {k}=await J('/api/link/'+id),u=`${location.host}/stream/${id}?k=${k}`,full=`${location.protocol}//${u}`;
+  location.href=/Android/i.test(navigator.userAgent)?`intent://${u}#Intent;scheme=${location.protocol.slice(0,-1)};type=video/*;S.browser_fallback_url=${encodeURIComponent(full)};end`:full;
+}
 const closeP=()=>{$('#ov').style.display='none';$('#panel').replaceChildren()};
 $('#close').onclick=closeP;$('#ov').onclick=e=>{if(e.target.id==='ov')closeP()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeP()});
@@ -177,7 +183,7 @@ async function load(){lib=await J('/api/library');reindex();render()}
 async function poll(){const s=await J('/api/status');$('#st').textContent=s.msg;if(s.running){setTimeout(poll,1500);load()}else load()}
 $('#scan').onclick=async()=>{await post('/api/scan');poll()};
 const go=async()=>{const me=await fetch('/api/me').then(r=>r.json());me?startApp(me):showLogin()};
-function startApp(me){$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=me.name;load();poll()}
+function startApp(me){ME=me;$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=me.name;load();poll()}
 $('#logout').onclick=async()=>{await post('/api/logout');showLogin()};
 async function showLogin(){
   closeP();$('#app').hidden=true;const L=$('#login');L.hidden=false;

@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.2.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.2.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -64,7 +64,7 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 - L'adresse du PC peut changer au redémarrage de la box. Refais `ipconfig` si le téléphone ne trouve plus rien.
 - Sans code, n'importe qui sur ton réseau peut ouvrir un profil : mets un code aux profils si des invités se connectent à ton Wi-Fi. La connexion reste en HTTP, le code n'est donc pas une vraie protection.
 - **N'expose jamais HomeReel sur internet** (pas de redirection de port sur ta box).
-- Le bouton « Ouvrir dans le lecteur du PC » ne fonctionne que sur le PC qui héberge l'application.
+- Sur le PC qui héberge HomeReel, « Ouvrir dans le lecteur du PC » lance ton lecteur habituel. Sur un téléphone, « Ouvrir dans le lecteur du téléphone » ouvre la vidéo dans l'application de ton choix (lecteur Samsung, VLC, MX Player…) grâce à un lien temporaire valable 6 heures. Ce mode lit tous les formats, pistes audio et sous-titres du fichier en plein écran, mais ne mémorise pas la progression.
 
 ## Profils
 
@@ -107,7 +107,8 @@ Plus les noms sont propres, plus la reconnaissance est fiable.
 | Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
 | Code de profil perdu | Supprime `homereel.db` (la bibliothèque est reconstruite au prochain scan, la progression est perdue) |
-| La vidéo ne se lit pas | Installe ffmpeg, ou utilise « Ouvrir dans le lecteur du PC » |
+| La vidéo ne se lit pas | Installe ffmpeg, ou ouvre-la dans un lecteur externe (bouton « Ouvrir dans le lecteur… ») |
+| Le bouton « lecteur du téléphone » n'ouvre rien | Installe VLC ou MX Player ; sans application compatible, la vidéo s'ouvre dans le navigateur |
 
 **Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. Lance l'application avec Python.
 
