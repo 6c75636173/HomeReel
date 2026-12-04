@@ -9,6 +9,11 @@ library.db
 *.db-journal
 cache/
 
+# Build
+build/
+dist/
+*.spec
+
 # Python
 __pycache__/
 *.pyc
@@ -21,3 +26,4 @@ venv/
 *.log
 .DS_Store
 Thumbs.db
+.pytest_cache/

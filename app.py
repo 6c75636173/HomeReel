@@ -7,8 +7,8 @@ from flask import Flask, Response, abort, jsonify, request, send_file, send_from
 from guessit import guessit
 
 FROZEN = getattr(sys, "frozen", False)
-BASE = Path(sys.executable).parent if FROZEN else Path(__file__).parent
-STATIC = Path(getattr(sys, "_MEIPASS", BASE)) / "static"
+BASE = Path(os.environ.get("HOMEREEL_HOME") or (Path(sys.executable).parent if FROZEN else Path(__file__).parent))
+STATIC = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "static"
 CFG_FILE = BASE / "config.json"
 if not CFG_FILE.exists():
     sys.exit("config.json introuvable : copie config.example.json en config.json puis remplis-le.")
@@ -16,7 +16,8 @@ CFG = json.loads(CFG_FILE.read_text(encoding="utf-8"))
 DB = BASE / "homereel.db"
 CACHE = BASE / "cache"
 CACHE.mkdir(exist_ok=True)
-EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".webm", ".wmv", ".iso"}
+EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".webm", ".wmv", ".iso", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts",
+       ".flv", ".divx", ".ogv", ".3gp"}
 TMDB = "https://api.themoviedb.org/3"
 
 app = Flask(__name__)
@@ -43,7 +44,13 @@ def init():
         CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, pin TEXT);
         CREATE TABLE IF NOT EXISTS watch(profile_id INTEGER, item_id INTEGER, pos REAL, dur REAL,
             seen INTEGER DEFAULT 0, updated TEXT, PRIMARY KEY(profile_id, item_id));
+        CREATE TABLE IF NOT EXISTS item_probe(item_id INTEGER PRIMARY KEY, mtime REAL, size INTEGER, data TEXT);
+        CREATE TABLE IF NOT EXISTS overrides(path TEXT PRIMARY KEY, kind TEXT);
         """)
+        try:
+            c.execute("ALTER TABLE profiles ADD COLUMN lang TEXT DEFAULT 'fre'")
+        except sqlite3.OperationalError:
+            pass
 
 
 def first(v):
@@ -112,7 +119,7 @@ def fetch_meta():
         except PermissionError:
             status["msg"] = "Clé TMDB refusée : vérifie-la dans config.json."
             return
-        except requests.RequestException:
+        except (requests.RequestException, KeyError, ValueError):
             continue
 
 
@@ -138,8 +145,14 @@ def fetch_episodes():
 
 
 # ---------- Scan ----------
+SKIPPED_EXT = {".vob", ".rmvb", ".asf"}
+AMBIGUOUS = {".ts", ".mts"}  # souvent du code TypeScript : on exige une vraie taille de film
+HINT = re.compile(r"(s[eé]ries?|saisons?|seasons?|[eé]pisodes?|\btv\b)", re.I)
+REPORT = {"at": "", "found": 0, "errors": [], "skipped": []}
+
+
 def find_media():
-    out = []
+    out, skipped = [], []
     for folder in CFG["folders"]:
         root = Path(folder)
         if not root.exists():
@@ -150,36 +163,72 @@ def find_media():
                     dirs.remove(x)
                     parent = Path(d)
                     rel = parent.name if parent == root else str(parent.relative_to(root))
-                    out.append((str(parent / x), rel))
+                    out.append((str(parent / x), rel, root.name))
             for f in files:
-                if Path(f).suffix.lower() in EXT:
-                    p = Path(d) / f
-                    out.append((str(p), str(p.relative_to(root))))
-    return out
+                p, ext = Path(d) / f, Path(f).suffix.lower()
+                if ext in SKIPPED_EXT:
+                    skipped.append(str(p))
+                elif ext in EXT:
+                    try:
+                        if ext in AMBIGUOUS and p.stat().st_size < 50 * 2**20:
+                            continue
+                    except OSError:
+                        continue
+                    out.append((str(p), str(p.relative_to(root)), root.name))
+    return out, skipped
+
+
+def add_item(c, path, rel, root_name, forced=None):
+    g = guessit(rel)
+    ep, season = first(g.get("episode")), first(g.get("season"))
+    hinted = bool(HINT.search(f"{root_name}/{rel}"))
+    is_tv = forced == "tv" or (forced is None and g.get("type") == "episode" and ep is not None
+                               and (season is not None or hinted))
+    if is_tv and ep is None:
+        ep = 1
+    title = str(first(g.get("title")) or Path(path).stem)
+    year = first(g.get("year"))
+    kind = "tv" if is_tv else "movie"
+    key = f"{kind}:{title.lower()}:{year or ''}"
+    c.execute("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", (key, kind, title, year))
+    c.execute("INSERT INTO items(path,key,season,episode) VALUES(?,?,?,?)",
+              (path, key, (season or 1) if is_tv else None, ep if is_tv else None))
 
 
 def scan_files():
-    found = dict(find_media())
+    media, skipped = find_media()
+    found = {p: (rel, rn) for p, rel, rn in media}
+    errors = []
     with db() as c:
         known = {r["path"] for r in c.execute("SELECT path FROM items")}
+        over = {r["path"]: r["kind"] for r in c.execute("SELECT * FROM overrides")}
         for p in known - set(found):
             c.execute("DELETE FROM items WHERE path=?", (p,))
-        for path, rel in found.items():
+        for path, (rel, rn) in found.items():
             if path in known:
                 continue
-            g = guessit(rel)
-            ep = first(g.get("episode"))
-            is_tv = g.get("type") == "episode" and ep is not None
-            title = str(first(g.get("title")) or Path(path).stem)
-            year = first(g.get("year"))
-            kind = "tv" if is_tv else "movie"
-            key = f"{kind}:{title.lower()}:{year or ''}"
-            c.execute("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", (key, kind, title, year))
-            season = (first(g.get("season")) or 1) if is_tv else None
-            c.execute("INSERT INTO items(path,key,season,episode) VALUES(?,?,?,?)", (path, key, season, ep))
+            try:
+                add_item(c, path, rel, rn, over.get(path))
+            except Exception as e:  # un fichier problématique ne bloque pas les autres
+                errors.append({"path": path, "error": f"{type(e).__name__}: {e}"})
         c.execute("DELETE FROM meta WHERE key NOT IN (SELECT key FROM items)")
         c.execute("DELETE FROM episodes WHERE key NOT IN (SELECT key FROM meta)")
         c.execute("DELETE FROM watch WHERE item_id NOT IN (SELECT id FROM items)")
+        c.execute("DELETE FROM item_probe WHERE item_id NOT IN (SELECT id FROM items)")
+    REPORT.update(at=time.strftime("%Y-%m-%d %H:%M:%S"), found=len(found), errors=errors, skipped=skipped[:200])
+
+
+def probe_all():
+    if not shutil.which("ffprobe"):
+        return
+    with db() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM items WHERE id NOT IN (SELECT item_id FROM item_probe)")]
+    for n, i in enumerate(ids, 1):
+        status["msg"] = f"Analyse des pistes {n}/{len(ids)}"
+        try:
+            probe(i)
+        except Exception:
+            continue
 
 
 def run_scan(fn=None):
@@ -193,8 +242,12 @@ def run_scan(fn=None):
             scan_files()
             fetch_meta()
             fetch_episodes()
+            probe_all()
         if not status["msg"].startswith("Clé"):
             status["msg"] = "Terminé."
+    except Exception as e:
+        status["msg"] = f"Erreur de scan : {e}"
+        REPORT["errors"].append({"path": "", "error": f"{type(e).__name__}: {e}"})
     finally:
         status["running"] = False
 
@@ -257,7 +310,7 @@ def profiles_list():
 @app.get("/api/me")
 def me():
     with db() as c:
-        r = c.execute("SELECT id, name FROM profiles WHERE id=?", (session.get("pid"),)).fetchone()
+        r = c.execute("SELECT id, name, lang FROM profiles WHERE id=?", (session.get("pid"),)).fetchone()
     return jsonify({**dict(r), "local": local()} if r else None)
 
 
@@ -336,19 +389,28 @@ def library():
         metas = {r["key"]: dict(r) for r in c.execute("SELECT * FROM meta")}
         rows = c.execute("""SELECT i.*, p.pos, p.dur, p.seen, p.updated FROM items i
             LEFT JOIN watch p ON p.item_id=i.id AND p.profile_id=? ORDER BY i.season, i.episode, i.path""",
-                            (session["pid"],)).fetchall()
+                         (session["pid"],)).fetchall()
         eps = {(r["key"], r["season"], r["episode"]): r for r in c.execute("SELECT * FROM episodes")}
+        probes = {r["item_id"]: r["data"] for r in c.execute("SELECT item_id, data FROM item_probe")}
     movies, shows, cont = {}, {}, []
     for it in rows:
         m = metas.get(it["key"])
         if not m:
             continue
+        langs = None
+        if it["id"] in probes:
+            langs = sorted({a["code"] for a in json.loads(probes[it["id"]])["audio"] if a["code"]})
         pub = {k: m[k] for k in ("key", "title", "year", "overview", "poster", "backdrop", "genres", "vote")}
         pub["added"] = it["id"]
-        base = {"item_id": it["id"], "pos": it["pos"] or 0, "seen": it["seen"] or 0,
+        fp = Path(it["path"])
+        base = {"item_id": it["id"], "pos": it["pos"] or 0, "seen": it["seen"] or 0, "langs": langs,
+                "label": fp.parent.name if fp.name.upper() == "VIDEO_TS" else fp.name,
                 "ext_only": it["path"].lower().endswith((".iso", "video_ts"))}
         if m["kind"] == "movie":
-            movies[it["key"]] = {**pub, **base}
+            if it["key"] in movies:
+                movies[it["key"]]["versions"].append(base)
+            else:
+                movies[it["key"]] = {**pub, **base, "versions": [base]}
         else:
             s = shows.setdefault(it["key"], {**pub, "seasons": {}})
             s["added"] = max(s["added"], it["id"])
@@ -359,6 +421,14 @@ def library():
         if base["pos"] > 30 and not base["seen"]:
             cont.append({"key": it["key"], "item_id": it["id"], "pos": base["pos"], "dur": it["dur"] or 0,
                          "at": it["updated"] or ""})
+
+    def union(items):
+        known = [x["langs"] for x in items if x["langs"] is not None]
+        return sorted(set().union(*known)) if known else None
+    for mv in movies.values():
+        mv["langs"] = union(mv["versions"])
+    for sh in shows.values():
+        sh["langs"] = union([e for l in sh["seasons"].values() for e in l])
     cont.sort(key=lambda x: x["at"], reverse=True)
     srt = lambda d: sorted(d.values(), key=lambda x: x["title"].lower())
     return jsonify(movies=srt(movies), shows=srt(shows), cont=cont[:12])
@@ -376,9 +446,12 @@ def stream(i):
 
 
 PROBE = {}
-LANGS = {"fre": "Français", "fra": "Français", "eng": "Anglais", "spa": "Espagnol", "ger": "Allemand",
-         "deu": "Allemand", "ita": "Italien", "jpn": "Japonais", "por": "Portugais", "rus": "Russe",
-         "kor": "Coréen", "chi": "Chinois", "zho": "Chinois", "ara": "Arabe", "dut": "Néerlandais", "nld": "Néerlandais"}
+LANG_ALIASES = {"fr": "fre", "fra": "fre", "en": "eng", "de": "ger", "deu": "ger", "es": "spa", "it": "ita",
+                "ja": "jpn", "pt": "por", "ru": "rus", "ko": "kor", "zh": "chi", "zho": "chi", "ar": "ara",
+                "nl": "dut", "nld": "dut"}
+LANGS = {"fre": "Français", "eng": "Anglais", "spa": "Espagnol", "ger": "Allemand", "ita": "Italien",
+         "jpn": "Japonais", "por": "Portugais", "rus": "Russe", "kor": "Coréen", "chi": "Chinois",
+         "ara": "Arabe", "dut": "Néerlandais"}
 CODECS = {"ac3": "AC3", "eac3": "E-AC3", "dts": "DTS", "truehd": "TrueHD", "aac": "AAC", "mp3": "MP3",
           "opus": "Opus", "flac": "FLAC", "vorbis": "Vorbis"}
 CHANS = {1: "Mono", 2: "Stéréo", 6: "5.1", 8: "7.1"}
@@ -386,42 +459,80 @@ WEB_AUDIO = {"aac", "mp3", "opus", "vorbis", "flac"}
 TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
 
 
+def norm_lang(code):
+    code = (code or "").lower()
+    return "" if code == "und" else LANG_ALIASES.get(code, code)
+
+
+def parse_probe(d):
+    """Transforme la sortie JSON de ffprobe en pistes audio / sous-titres exploitables."""
+    r = {"ok": True, "dur": float(d.get("format", {}).get("duration") or 0), "vok": False, "vcopy": False,
+         "audio": [], "subs": []}
+    na = ns = 0
+    vdone = False
+    for st in d.get("streams", []):
+        t, c = st.get("codec_type"), st.get("codec_name", "")
+        tags, disp = st.get("tags") or {}, st.get("disposition") or {}
+        code = norm_lang(tags.get("language"))
+        lang = LANGS.get(code) or code.upper() or "Inconnu"
+        title = f" · {tags['title']}" if tags.get("title") else ""
+        if t == "video" and not vdone:
+            vdone = True
+            r["vcopy"] = c == "h264" and st.get("pix_fmt") == "yuv420p"
+            r["vok"] = r["vcopy"] or c in ("vp9", "av1")
+        elif t == "audio":
+            r["audio"].append({"n": na, "code": code, "default": bool(disp.get("default")), "web": c in WEB_AUDIO,
+                               "label": f"{lang} · {CODECS.get(c, c.upper())} {CHANS.get(st.get('channels'), '')}".strip() + title})
+            na += 1
+        elif t == "subtitle":
+            if c in TEXT_SUBS:
+                r["subs"].append({"n": ns, "code": code, "forced": bool(disp.get("forced")),
+                                  "label": lang + (" (forcé)" if disp.get("forced") else "") + title})
+            ns += 1
+    return r
+
+
 def probe(i):
-    """Lit les pistes du fichier avec ffprobe (résultat gardé en mémoire)."""
+    """Pistes du fichier via ffprobe, gardées en base (relues seulement si le fichier change)."""
     if i in PROBE:
         return PROBE[i]
+    p = path_of(i)
     r = {"ok": False, "dur": 0, "vok": False, "vcopy": False, "audio": [], "subs": []}
-    fp, p = shutil.which("ffprobe"), path_of(i)
-    if fp and Path(p).is_file():
-        try:
-            d = json.loads(subprocess.run([fp, "-v", "error", "-print_format", "json", "-show_streams",
-                                           "-show_format", p], capture_output=True, timeout=60).stdout)
-        except (subprocess.SubprocessError, ValueError):
-            d = None
-        if d:
-            r["ok"], r["dur"] = True, float(d.get("format", {}).get("duration") or 0)
-            na = ns = 0
-            vdone = False
-            for st in d.get("streams", []):
-                t, c = st.get("codec_type"), st.get("codec_name", "")
-                tags, disp = st.get("tags") or {}, st.get("disposition") or {}
-                code = (tags.get("language") or "").lower()
-                lang = LANGS.get(code) or code.upper() or "Inconnu"
-                title = f" · {tags['title']}" if tags.get("title") else ""
-                if t == "video" and not vdone:
-                    vdone = True
-                    r["vcopy"] = c == "h264" and st.get("pix_fmt") == "yuv420p"
-                    r["vok"] = r["vcopy"] or c in ("vp9", "av1")
-                elif t == "audio":
-                    r["audio"].append({"n": na, "default": bool(disp.get("default")), "web": c in WEB_AUDIO,
-                                       "label": f"{lang} · {CODECS.get(c, c.upper())} {CHANS.get(st.get('channels'), '')}".strip() + title})
-                    na += 1
-                elif t == "subtitle":
-                    if c in TEXT_SUBS:
-                        r["subs"].append({"n": ns, "label": lang + (" (forcé)" if disp.get("forced") else "") + title})
-                    ns += 1
+    if Path(p).is_file():
+        st = os.stat(p)
+        with db() as c:
+            row = c.execute("SELECT * FROM item_probe WHERE item_id=?", (i,)).fetchone()
+        fp = shutil.which("ffprobe")
+        if row and row["mtime"] == st.st_mtime and row["size"] == st.st_size:
+            r = json.loads(row["data"])
+        elif fp:
+            try:
+                d = json.loads(subprocess.run([fp, "-v", "error", "-print_format", "json", "-show_streams",
+                                               "-show_format", p], capture_output=True, timeout=60).stdout)
+                r = parse_probe(d)
+                with db() as c:
+                    c.execute("INSERT OR REPLACE INTO item_probe VALUES(?,?,?,?)",
+                              (i, st.st_mtime, st.st_size, json.dumps(r)))
+            except (subprocess.SubprocessError, ValueError):
+                pass
     PROBE[i] = r
     return r
+
+
+def my_lang():
+    with db() as c:
+        r = c.execute("SELECT lang FROM profiles WHERE id=?", (session.get("pid"),)).fetchone()
+    return (r["lang"] if r and r["lang"] else "fre")
+
+
+def sub_code(name):
+    for tok in re.split(r"[ ._\-\[\]()]+", name.lower()):
+        if tok in ("french", "francais", "français", "vf", "vff", "vfq"):
+            return "fre"
+        c = norm_lang(tok)
+        if c in LANGS:
+            return c
+    return ""
 
 
 def ext_subs(i):
@@ -434,13 +545,24 @@ def ext_subs(i):
 @app.get("/api/tracks/<int:i>")
 def tracks(i):
     r, p = probe(i), Path(path_of(i))
-    p_stem = p.stem
-    subs = [{"label": f.stem[len(p_stem):].strip(". _-") or "Sous-titres", "url": f"/sub/{i}/ext/{n}"}
-            for n, f in enumerate(ext_subs(i))]
-    subs += [{"label": s["label"] + " (intégré)", "url": f"/sub/{i}/emb/{s['n']}"} for s in r["subs"]]
-    return jsonify(ok=r["ok"], ff=bool(shutil.which("ffmpeg")), dur=r["dur"], vok=r["vok"], audio=r["audio"], subs=subs,
-                   default=next((a["n"] for a in r["audio"] if a["default"]), 0),
-                   container=p.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm", ".mkv"))
+    lang = my_lang()
+    subs = []
+    for n, f in enumerate(ext_subs(i)):
+        label = f.stem[len(p.stem):].strip(". _-") or "Sous-titres"
+        subs.append({"label": label, "url": f"/sub/{i}/ext/{n}", "code": sub_code(label),
+                     "forced": "forc" in label.lower()})
+    subs += [{"label": x["label"] + " (intégré)", "url": f"/sub/{i}/emb/{x['n']}", "code": x["code"],
+              "forced": x["forced"]} for x in r["subs"]]
+    a = r["audio"]
+    want_audio = next((x["n"] for x in a if x["code"] == lang), None)
+    want_sub = None
+    if a and want_audio is None:
+        want_sub = next((k for k, x in enumerate(subs) if x["code"] == lang and not x["forced"]), None)
+    return jsonify(ok=r["ok"], ff=bool(shutil.which("ffmpeg")), dur=r["dur"], vok=r["vok"], audio=a, subs=subs,
+                   default=next((x["n"] for x in a if x["default"]), 0),
+                   container=p.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm", ".mkv"),
+                   want_audio=want_audio, want_sub=want_sub, missing=bool(a) and want_audio is None,
+                   lang_name=LANGS.get(lang, lang).lower())
 
 
 @app.get("/transcode/<int:i>")
@@ -562,6 +684,43 @@ def fix():
     with db() as c:
         c.execute("DELETE FROM episodes WHERE key=?", (d["key"],))
     threading.Thread(target=run_scan, args=(fetch_episodes,), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.post("/api/prefs")
+def prefs():
+    lang = norm_lang((request.get_json(silent=True) or {}).get("lang"))
+    if lang not in LANGS:
+        abort(400)
+    with db() as c:
+        c.execute("UPDATE profiles SET lang=? WHERE id=?", (lang, session["pid"]))
+    return jsonify(ok=True)
+
+
+@app.get("/api/diagnostic")
+def diagnostic():
+    with db() as c:
+        rows = c.execute("""SELECT i.id, i.path, i.key, i.season, i.episode, m.kind, m.title, m.year, m.tmdb_id
+                            FROM items i JOIN meta m ON m.key=i.key ORDER BY m.kind, m.title, i.season, i.episode""").fetchall()
+    files = [dict(r, matched=r["tmdb_id"] is not None) for r in rows]
+    groups = {}
+    for f in files:
+        if f["kind"] == "movie":
+            groups.setdefault(f["key"], []).append(f)
+    dups = [{"key": k, "title": v[0]["title"], "paths": [x["path"] for x in v]} for k, v in groups.items() if len(v) > 1]
+    return jsonify(report=REPORT, total=len(files), duplicates=dups, unmatched=[f for f in files if not f["matched"]])
+
+
+@app.post("/api/override")
+def override():
+    d = request.get_json(force=True)
+    path, kind = d.get("path", ""), d.get("kind")
+    if kind not in ("movie", "tv"):
+        abort(400)
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO overrides VALUES(?,?)", (path, kind))
+        c.execute("DELETE FROM items WHERE path=?", (path,))
+    threading.Thread(target=run_scan, daemon=True).start()
     return jsonify(ok=True)
 
 

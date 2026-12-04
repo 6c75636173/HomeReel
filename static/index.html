@@ -54,6 +54,9 @@ input[type=range]{width:100%;accent-color:var(--bulb)}
 .av{width:96px;height:96px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 40px Georgia,serif;background:linear-gradient(160deg,#25404d,#16252e);border:2px solid transparent}
 .prof:hover .av,.prof:focus-visible .av{border-color:var(--bulb)}
 #who{color:var(--dim)}
+.vf{position:absolute;left:6px;bottom:10px;background:#000b;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700}
+#info h3{font:600 17px Georgia,serif;margin:20px 0 6px}
+.dg{font-size:14px;color:var(--dim);word-break:break-all;margin:4px 0}
 @media(max-width:700px){#panel{flex-direction:column}#panel .poster{flex-basis:auto;width:50%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -67,9 +70,10 @@ input[type=range]{width:100%;accent-color:var(--bulb)}
   <input type="search" id="q" placeholder="Rechercher un titre">
   <select id="genre"></select>
   <select id="sort"><option value="az">A → Z</option><option value="new">Ajoutés récemment</option><option value="year">Année</option><option value="note">Note</option></select>
-  <button class="btn" id="scan">Actualiser</button>
+  <select id="lf"><option value="">Toutes les langues</option><option value="pref">Avec ma langue</option></select>
+  <button class="btn" id="scan">Actualiser</button><button class="btn" id="diag">Diagnostic</button>
   <span id="st"></span>
-  <span id="who"></span><button class="btn" id="logout">Changer de profil</button>
+  <select id="lang" title="Langue audio préférée"><option value="fre">Audio : Français</option><option value="eng">Audio : Anglais</option><option value="spa">Audio : Espagnol</option><option value="ger">Audio : Allemand</option><option value="ita">Audio : Italien</option><option value="jpn">Audio : Japonais</option><option value="por">Audio : Portugais</option></select><span id="who"></span><button class="btn" id="logout">Changer de profil</button>
 </header>
 <h2 class="sec" id="ch" hidden>Continuer</h2><div class="grid" id="cont" hidden></div>
 <main class="grid" id="grid"></main>
@@ -85,13 +89,13 @@ const MOBILE=/Android|iPhone|iPad/i.test(navigator.userAgent);
 const art=it=>it.poster?h('img',{src:'/poster/'+it.poster,alt:it.title}):h('div',{class:'fb'},it.title);
 const SORTS={az:(a,b)=>a.title.localeCompare(b.title),year:(a,b)=>(b.year||0)-(a.year||0),new:(a,b)=>b.added-a.added,note:(a,b)=>(b.vote||0)-(a.vote||0)};
 
-function reindex(){idx={};for(const m of lib.movies)idx[m.item_id]=m;for(const s of lib.shows)for(const[n,l]of Object.entries(s.seasons))for(const e of l){e.show=s;e.season=n;idx[e.item_id]=e}}
+function reindex(){idx={};for(const m of lib.movies){m.versions[0]=m;for(const v of m.versions)idx[v.item_id]=v}for(const s of lib.shows)for(const[n,l]of Object.entries(s.seasons))for(const e of l){e.show=s;e.season=n;idx[e.item_id]=e}}
 
 function render(){
   const q=$('#q').value.trim().toLowerCase(),gs=$('#genre'),g=$('#grid'),all=lib[tab];
   const genres=[...new Set(all.flatMap(i=>(i.genres||'').split(', ').filter(Boolean)))].sort(),cur=gs.value;
   gs.replaceChildren(h('option',{value:''},'Tous les genres'),...genres.map(x=>h('option',{value:x},x)));gs.value=genres.includes(cur)?cur:'';
-  const list=all.filter(i=>i.title.toLowerCase().includes(q)&&(!gs.value||(i.genres||'').includes(gs.value))).sort(SORTS[$('#sort').value]);
+  const list=all.filter(i=>i.title.toLowerCase().includes(q)&&(!gs.value||(i.genres||'').includes(gs.value))&&(!$('#lf').value||(i.langs||[]).includes(ME.lang))).sort(SORTS[$('#sort').value]);
   const c=$('#cont'),ents=[...lib.movies,...lib.shows];c.replaceChildren();
   if(!q&&!gs.value)for(const x of lib.cont){const it=ents.find(e=>e.key===x.key);if(!it)continue;
     const b=h('button',{class:'card',title:'Continuer : '+it.title},art(it),h('div',{class:'bar'},h('i',{style:`width:${Math.min(100,x.pos/(x.dur||1)*100)}%`})));
@@ -99,7 +103,7 @@ function render(){
   c.hidden=$('#ch').hidden=!c.children.length;
   g.replaceChildren();
   if(!list.length){g.append(h('p',{id:'empty'},ents.length?'Aucun résultat.':'Bibliothèque vide : vérifie les dossiers dans config.json puis clique sur « Actualiser ».'));return}
-  for(const it of list){const b=h('button',{class:'card',title:it.title},art(it),it.seen?h('span',{class:'ok'},'✓'):'');b.onclick=()=>openCard(it,b);g.append(b)}
+  for(const it of list){const b=h('button',{class:'card',title:it.title},art(it),it.seen?h('span',{class:'ok'},'✓'):'',it.langs&&it.langs.includes(ME.lang)?h('span',{class:'vf'},ME.lang==='fre'?'VF':ME.lang.toUpperCase()):'');b.onclick=()=>openCard(it,b);g.append(b)}
 }
 
 function openCard(it,card,autoId){
@@ -127,7 +131,10 @@ function info(it){
     const aSel=h('select',{title:'Langue'},...T.audio.map(a=>h('option',{value:a.n},a.label))),
       mSel=h('select',{title:'Mixage'},h('option',{value:'original'},'Son d’origine'),h('option',{value:'stereo'},'Stéréo (compatible téléphone)')),
       sSel=h('select',{title:'Sous-titres'},h('option',{value:''},'Sans sous-titres'),...T.subs.map((s,i)=>h('option',{value:i},s.label)));
-    aSel.value=T.default;aSel.hidden=mSel.hidden=!T.ok;sSel.hidden=!T.subs.length;
+    aSel.value=T.ff&&T.want_audio!=null?T.want_audio:T.default;aSel.hidden=mSel.hidden=!T.ok;sSel.hidden=!T.subs.length;
+    if(T.want_sub!=null)sSel.value=T.want_sub;
+    if(T.want_audio!=null&&!T.ff)note.textContent=`Piste en ${T.lang_name} disponible : installe ffmpeg pour l’utiliser.`;
+    else if(T.missing&&T.want_sub==null)note.textContent=`Aucune piste en ${T.lang_name} dans ce fichier.`;
     let off=0,mode='direct',force=false,t=0;
     const abs=()=>off+(v.currentTime||0);
     const canDirect=()=>{if(!T.ok)return true;const a=T.audio[aSel.value];return T.container&&T.vok&&mSel.value==='original'&&(!a||(+aSel.value===T.default&&a.web))};
@@ -157,7 +164,12 @@ function info(it){
     player.append(v,note,h('div',{class:'row'},aSel,mSel,sSel),slider,h('div',{class:'row'},fs,ext(id),seen));
     start(e.pos>20?e.pos:0);
   }
-  if(it.item_id){box.append(h('div',{class:'row'},h('button',{class:'btn play',onclick:()=>play(it.item_id)},'Lecture'),ext(it.item_id)),player);box.start=play}
+  if(it.item_id){
+    let cur=it.item_id;const row=h('div',{class:'row'}),mk=()=>row.replaceChildren(h('button',{class:'btn play',onclick:()=>play(cur)},'Lecture'),ext(cur));mk();
+    if(it.versions&&it.versions.length>1){const vs=h('select',{title:'Version'},...it.versions.map(v=>h('option',{value:v.item_id},v.label)));
+      vs.onchange=()=>{cur=+vs.value;player.replaceChildren();mk()};box.append(h('div',{class:'row'},vs))}
+    box.append(row,player);box.start=id=>{cur=id;play(id)};
+  }
   else{
     const seasons=Object.keys(it.seasons).sort((a,b)=>a-b),list=h('div',{class:'eps'}),sel=h('select',{},...seasons.map(s=>h('option',{value:s},'Saison '+s)));
     const show=()=>list.replaceChildren(...it.seasons[sel.value].map(e=>{
@@ -198,12 +210,12 @@ const closeP=()=>{$('#ov').style.display='none';$('#panel').replaceChildren()};
 $('#close').onclick=closeP;$('#ov').onclick=e=>{if(e.target.id==='ov')closeP()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeP()});
 for(const t of['movies','shows'])$('#t-'+t).onclick=()=>{tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='t-'+t));render()};
-for(const s of['#q','#genre','#sort'])$(s).oninput=render;
+for(const s of['#q','#genre','#sort','#lf'])$(s).oninput=render;
 async function load(){lib=await J('/api/library');reindex();render()}
 async function poll(){const s=await J('/api/status');$('#st').textContent=s.msg;if(s.running){setTimeout(poll,1500);load()}else load()}
 $('#scan').onclick=async()=>{await post('/api/scan');poll()};
 const go=async()=>{const me=await fetch('/api/me').then(r=>r.json());me?startApp(me):showLogin()};
-function startApp(me){ME=me;$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=me.name;load();poll()}
+function startApp(me){ME=me;$('#lang').value=me.lang||'fre';$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=me.name;load();poll()}
 $('#logout').onclick=async()=>{await post('/api/logout');showLogin()};
 async function showLogin(){
   closeP();$('#app').hidden=true;const L=$('#login');L.hidden=false;
@@ -218,6 +230,25 @@ async function showLogin(){
     form.replaceChildren(n,c,h('button',{class:'btn play',onclick:async()=>{const r=await post('/api/profiles',{name:n.value,pin:c.value});r.ok?go():fail(r)}},'Créer'));n.focus()};
   box.append(add);L.replaceChildren(h('h1',{},'HomeReel'),h('h2',{},'Qui regarde ?'),box,form,msg);
 }
+$('#lang').onchange=async()=>{ME.lang=$('#lang').value;await post('/api/prefs',{lang:ME.lang});render()};
+const override=async(path,kind)=>{await post('/api/override',{path,kind});closeP();poll()};
+function openByKey(key){const m=lib.movies.find(x=>x.key===key),it=m||lib.shows.find(x=>x.key===key);if(!it)return;
+  closeP();tab=m?'movies':'shows';document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='t-'+tab));render();
+  openCard(it,{getBoundingClientRect:()=>({left:innerWidth/2-50,top:innerHeight/2-75,width:100,height:150})})}
+async function openDiag(){
+  const d=await J('/api/diagnostic'),R=d.report,p=$('#panel'),row=t=>h('div',{class:'dg'},t);
+  const sec=(t,l,n)=>[h('h3',{},`${t} (${n})`),...(n?l:[row('Rien à signaler.')])];
+  const un=d.unmatched.slice(0,100).map(f=>h('div',{class:'dg'},`${f.title} · ${f.path}`,h('div',{class:'row'},
+    h('button',{class:'btn',onclick:()=>openByKey(f.key)},'Fiche'),h('button',{class:'btn',onclick:()=>override(f.path,'movie')},'C’est un film'),h('button',{class:'btn',onclick:()=>override(f.path,'tv')},'C’est une série'))));
+  p.style.cssText='transform:none;opacity:1';
+  p.replaceChildren(h('div',{id:'info'},h('h2',{},'Diagnostic'),row(`${d.total} fichiers reconnus · dernier scan : ${R.at||'—'}`),
+    ...sec('Erreurs de scan',R.errors.map(e=>row(`${e.path} : ${e.error}`)),R.errors.length),
+    ...sec('Formats ignorés (.vob, .rmvb…)',R.skipped.map(row),R.skipped.length),
+    ...sec('Même film en plusieurs fichiers (regroupés en versions)',d.duplicates.map(x=>row(`${x.title} : ${x.paths.join(' | ')}`)),d.duplicates.length),
+    ...sec('Non reconnus sur TMDB',un,d.unmatched.length)));
+  $('#ov').style.display='flex';
+}
+$('#diag').onclick=openDiag;
 go();
 </script>
 </body>

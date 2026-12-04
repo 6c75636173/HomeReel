@@ -1,0 +1,217 @@
+import importlib
+import json
+import sys
+import time
+import types
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+FILES = [
+    "Films/Gladiator (2000).mkv",
+    "Films/Inception (2010).mkv",
+    "Films/Inception (2010) VOSTFR.mkv",
+    "Films/Mission Impossible 3.mkv",
+    "Films/Matrix (1999)/VIDEO_TS/VTS_01_1.VOB",
+    "Films/old.vob",
+    "Series/Breaking Bad/Saison 01/Breaking.Bad.S01E01.mkv",
+    "Series/Breaking Bad/Saison 01/Breaking.Bad.S01E02.mkv",
+]
+SAMPLE = {"format": {"duration": "5400.5"}, "streams": [
+    {"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p"},
+    {"codec_type": "audio", "codec_name": "ac3", "channels": 6, "tags": {"language": "eng"}, "disposition": {"default": 1}},
+    {"codec_type": "audio", "codec_name": "ac3", "channels": 6, "tags": {"language": "fra"}},
+    {"codec_type": "audio", "codec_name": "aac", "channels": 2, "tags": {"language": "ger"}},
+    {"codec_type": "subtitle", "codec_name": "hdmv_pgs_subtitle", "tags": {"language": "fre"}},
+    {"codec_type": "subtitle", "codec_name": "subrip", "tags": {"language": "fre"}, "disposition": {"forced": 1}},
+    {"codec_type": "subtitle", "codec_name": "subrip", "tags": {"language": "eng"}},
+]}
+
+
+@pytest.fixture
+def hr(tmp_path, monkeypatch):
+    media = tmp_path / "media"
+    for rel in FILES:
+        f = media / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x" * 100)
+    (media / "Films/Gladiator (2000).fr.srt").write_text("1\n00:00:10,000 --> 00:00:12,500\nBonjour\n", encoding="utf-8")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)]}))
+    monkeypatch.setenv("HOMEREEL_HOME", str(home))
+    sys.modules.pop("app", None)
+    mod = importlib.import_module("app")
+    mod.init()
+    mod.scan_files()
+    mod.MEDIA = media
+    return mod
+
+
+def login(hr, name="Lucas", pin=""):
+    c = hr.app.test_client()
+    assert c.post("/api/profiles", json={"name": name, "pin": pin}).status_code == 200
+    return c
+
+
+def movie(c, title):
+    return next(m for m in c.get("/api/library").get_json()["movies"] if m["title"] == title)
+
+
+def test_scan_classification(hr):
+    lib = login(hr).get("/api/library").get_json()
+    titles = {m["title"] for m in lib["movies"]}
+    assert {"Gladiator", "Inception", "Matrix"} <= titles
+    assert any(t.startswith("Mission Impossible") for t in titles)
+    assert [s["title"] for s in lib["shows"]] == ["Breaking Bad"]
+    assert len(lib["shows"][0]["seasons"]["1"]) == 2
+    assert next(m for m in lib["movies"] if m["title"] == "Matrix")["ext_only"] is True
+
+
+def test_duplicate_files_become_versions(hr):
+    inc = movie(login(hr), "Inception")
+    assert len(inc["versions"]) == 2
+
+
+def test_ignored_formats_are_reported(hr):
+    assert any(p.endswith("old.vob") for p in hr.REPORT["skipped"])
+
+
+def test_bad_file_does_not_stop_scan(hr):
+    (hr.MEDIA / "Films/Boom (2001).mkv").write_bytes(b"x")
+    (hr.MEDIA / "Films/Fine (2002).mkv").write_bytes(b"x")
+    real = hr.guessit
+
+    def fake(rel):
+        if "Boom" in rel:
+            raise ValueError("boom")
+        return real(rel)
+    hr.guessit = fake
+    hr.scan_files()
+    assert any("Boom" in e["path"] for e in hr.REPORT["errors"])
+    assert "Fine" in [m["title"] for m in login(hr).get("/api/library").get_json()["movies"]]
+
+
+def test_auth_required_and_pin(hr):
+    c = hr.app.test_client()
+    assert c.get("/api/library").status_code == 401
+    assert c.post("/api/profiles", json={"name": "A", "pin": "1234"}).status_code == 200
+    assert c.get("/api/library").status_code == 200
+    c.post("/api/logout")
+    assert c.get("/api/library").status_code == 401
+    pid = c.get("/api/profiles").get_json()[0]["id"]
+    assert c.post("/api/login", json={"id": pid, "pin": "0000"}).status_code == 403
+    assert c.post("/api/login", json={"id": pid, "pin": "1234"}).status_code == 200
+    assert c.get("/api/library").status_code == 200
+
+
+def test_login_rate_limit(hr):
+    c = login(hr, pin="9")
+    c.post("/api/logout")
+    pid = c.get("/api/profiles").get_json()[0]["id"]
+    for _ in range(5):
+        assert c.post("/api/login", json={"id": pid, "pin": "0"}).status_code == 403
+    assert c.post("/api/login", json={"id": pid, "pin": "9"}).status_code == 429
+
+
+def test_only_the_pc_creates_more_profiles(hr):
+    login(hr)
+    far = hr.app.test_client()
+    r = far.post("/api/profiles", json={"name": "Intrus"}, environ_overrides={"REMOTE_ADDR": "192.168.1.9"})
+    assert r.status_code == 401
+
+
+def test_progress_is_per_profile(hr):
+    a, b = login(hr, "A"), login(hr, "B")
+    mid = movie(a, "Gladiator")["item_id"]
+    a.post(f"/api/progress/{mid}", json={"pos": 100, "dur": 1000})
+    assert movie(a, "Gladiator")["pos"] == 100 and movie(b, "Gladiator")["pos"] == 0
+    assert a.get("/api/library").get_json()["cont"][0]["item_id"] == mid
+    assert b.get("/api/library").get_json()["cont"] == []
+    a.post(f"/api/progress/{mid}", json={"pos": 960, "dur": 1000})
+    g = movie(a, "Gladiator")
+    assert g["seen"] == 1 and g["pos"] == 0
+
+
+def test_first_profile_inherits_old_progress(hr):
+    with hr.db() as c:
+        c.execute("INSERT INTO progress VALUES(1, 50, 500, 0, '2026-01-01')")
+    login(hr)
+    with hr.db() as c:
+        assert c.execute("SELECT pos FROM watch WHERE item_id=1").fetchone()["pos"] == 50
+
+
+def test_signed_link_only_opens_its_film(hr):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    k = c.get(f"/api/link/{mid}").get_json()["k"]
+    anon = hr.app.test_client()
+    assert anon.get(f"/stream/{mid}").status_code == 401
+    assert anon.get(f"/stream/{mid}?k={k}").status_code == 200
+    assert anon.get(f"/stream/{mid + 1}?k={k}").status_code == 401
+    assert anon.get(f"/stream/{mid}?k=1.deadbeef").status_code == 401
+    exp = int(time.time()) - 10
+    assert anon.get(f"/stream/{mid}?k={exp}.{hr.sign(mid, exp)}").status_code == 401
+
+
+def test_srt_is_converted_and_shifted(hr):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    tr = c.get(f"/api/tracks/{mid}").get_json()
+    url = next(s["url"] for s in tr["subs"] if s["code"] == "fre")
+    vtt = c.get(url).get_data(as_text=True)
+    assert vtt.startswith("WEBVTT") and "00:00:10.000 --> 00:00:12.500" in vtt
+    assert "00:00:06.000 --> 00:00:08.500" in c.get(url + "?t=4").get_data(as_text=True)
+
+
+def test_parse_probe(hr):
+    r = hr.parse_probe(SAMPLE)
+    assert r["vcopy"] and r["vok"] and r["dur"] == 5400.5
+    assert [a["code"] for a in r["audio"]] == ["eng", "fre", "ger"]
+    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1")
+    assert [a["web"] for a in r["audio"]] == [False, False, True]
+    assert [s["n"] for s in r["subs"]] == [1, 2]  # le PGS (image) est ignoré mais compte dans la numérotation
+
+
+def test_preferred_language_picks_the_track(hr):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    hr.PROBE[mid] = hr.parse_probe(SAMPLE)
+    tr = c.get(f"/api/tracks/{mid}").get_json()
+    assert tr["want_audio"] == 1 and tr["missing"] is False and tr["default"] == 0
+    c.post("/api/prefs", json={"lang": "spa"})
+    tr = c.get(f"/api/tracks/{mid}").get_json()
+    assert tr["want_audio"] is None and tr["missing"] is True and tr["lang_name"] == "espagnol"
+
+
+def test_french_subtitles_when_no_french_audio(hr):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    only_english = {"format": {}, "streams": [{"codec_type": "audio", "codec_name": "aac", "tags": {"language": "eng"}}]}
+    hr.PROBE[mid] = hr.parse_probe(only_english)
+    tr = c.get(f"/api/tracks/{mid}").get_json()
+    assert tr["want_audio"] is None and tr["missing"] is True
+    assert tr["subs"][tr["want_sub"]]["code"] == "fre"
+
+
+def test_language_filter_data(hr):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    with hr.db() as db:
+        db.execute("INSERT INTO item_probe VALUES(?,?,?,?)", (mid, 0, 0, json.dumps(hr.parse_probe(SAMPLE))))
+    assert movie(c, "Gladiator")["langs"] == ["eng", "fre", "ger"]
+    assert movie(c, "Inception")["langs"] is None
+
+
+def test_diagnostic_and_override(hr, monkeypatch):
+    c = login(hr)
+    d = c.get("/api/diagnostic").get_json()
+    assert d["total"] == 7 and any(x["title"] == "Inception" for x in d["duplicates"])
+    assert len(d["unmatched"]) == d["total"]  # pas de clé TMDB : rien n'est apparié
+    path = next(f["path"] for f in d["unmatched"] if "Mission Impossible" in f["path"])
+    monkeypatch.setattr(hr.threading, "Thread", lambda *a, **k: types.SimpleNamespace(start=lambda: None))
+    assert c.post("/api/override", json={"path": path, "kind": "tv"}).status_code == 200
+    hr.scan_files()
+    assert any(s["title"].startswith("Mission Impossible") for s in c.get("/api/library").get_json()["shows"])

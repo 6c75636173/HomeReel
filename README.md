@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.2.3** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.3.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -13,6 +13,8 @@ Version actuelle : **1.2.3** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 - Reprise de lecture, « vu / non vu », rangée « Continuer », épisode suivant automatique
 - Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
 - Lecteur intégré : choix de la langue audio, mixage stéréo, sous-titres externes (`.srt`) et intégrés aux `.mkv`
+- Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans ta langue, et un badge « VF » signale les films qui l'ont
+- Page « Diagnostic » : erreurs de scan, films non reconnus, doublons et formats ignorés, avec correction film / série
 - Tri, filtre par genre, recherche
 - Lecture dans le navigateur (conversion ffmpeg si besoin) ou dans ton lecteur habituel
 - Accès depuis un téléphone ou une TV du réseau local
@@ -70,6 +72,8 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 
 Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif, la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
 
+Chaque profil a aussi une **langue audio préférée** (liste « Audio » en haut). À l'ouverture d'un film, le lecteur choisit la piste dans cette langue si elle existe, sinon les sous-titres dans cette langue, sinon il te prévient. Un badge (« VF » pour le français) signale les films qui ont cette piste, et le filtre « Avec ma langue » les isole. Les pistes sont lues par ffprobe en arrière-plan après chaque scan, une seule fois par fichier.
+
 ## Lecture
 
 - **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Pendant une conversion, la barre de position sous la vidéo remplace celle du lecteur. Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
@@ -83,6 +87,10 @@ Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée d
 2. **TMDB** : une seule requête par titre pour l'affiche et les informations, puis les images sont enregistrées dans `cache/`. Ensuite tout s'affiche hors ligne.
 3. **Affichage** : le texte en haut à droite indique l'avancement. Le bouton **Actualiser** relance le scan.
 
+## Diagnostic
+
+Le bouton **Diagnostic** (en haut) montre ce que le dernier scan a trouvé : les fichiers qui ont posé problème, les formats ignorés (`.vob` isolés, `.rmvb`, `.asf`), les films présents en plusieurs fichiers (regroupés comme « versions » dans la fiche) et les titres non reconnus sur TMDB. Pour ces derniers, « C'est un film » ou « C'est une série » corrige le classement, et « Fiche » ouvre la fiche pour choisir la bonne jaquette.
+
 ## Rangement conseillé
 
 ```
@@ -94,7 +102,9 @@ Series/
       S01E01.mkv
 ```
 
-Plus les noms sont propres, plus la reconnaissance est fiable.
+Plus les noms sont propres, plus la reconnaissance est fiable. Un fichier est classé comme **série** s'il porte un numéro de saison (`S01E02`, dossier `Saison 01`) ou si son chemin contient « Series », « Saison » ou « Episode » ; sinon c'est un film.
+
+Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`, `.mpeg`, `.ts` et `.mts` (au-delà de 50 Mo), `.m2ts`, `.flv`, `.divx`, `.ogv`, `.3gp`, `.iso` et dossiers `VIDEO_TS`.
 
 ## Dépannage
 
@@ -103,6 +113,7 @@ Plus les noms sont propres, plus la reconnaissance est fiable.
 | `pip` n'est pas reconnu | Python n'est pas dans le PATH. Réinstalle-le en cochant « Add python.exe to PATH », rouvre PowerShell, utilise `python -m pip` |
 | Windows bloque `HomeReel.bat` | Dans PowerShell, dans le dossier du projet : `Get-ChildItem -Recurse \| Unblock-File`, ou lance `python app.py` |
 | Aucune jaquette | Vérifie la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifie aussi que `cache/` se remplit |
+| Un film du disque n'apparaît pas | Ouvre « Diagnostic » : erreurs de scan, formats ignorés. Regarde aussi l'onglet Séries (un film peut y être classé par erreur) et clique sur « Actualiser » après un ajout |
 | Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
 | Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
@@ -116,12 +127,22 @@ Plus les noms sont propres, plus la reconnaissance est fiable.
 ## Limites connues
 
 - Pas de regroupement des films en sagas
+- Les films en AC3 ou DTS sont reconvertis à chaque lecture sur téléphone (aucune version optimisée n'est gardée)
 - Sous-titres intégrés : seuls les formats texte sont gérés (pas les sous-titres image des DVD et Blu-ray, de type PGS)
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
 ## Fichiers personnels (non versionnés)
 
 `config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression) et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB.
+
+## Développement
+
+```
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Les tests couvrent le scan (films, séries, doublons, fichiers qui plantent), les profils et les codes, la progression par profil, les liens temporaires, les sous-titres, la lecture des pistes et le choix de la langue. Ils tournent aussi automatiquement sur GitHub à chaque envoi (onglet Actions). Pour utiliser un autre dossier de données (config, base, cache), définir la variable d'environnement `HOMEREEL_HOME`.
 
 ## Crédits
 

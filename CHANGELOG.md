@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+- Langue audio préférée par profil : choix automatique de la piste ou des sous-titres, avertissement si la langue manque, badge « VF » et filtre « Avec ma langue »
+- Pistes audio et sous-titres lues une seule fois par ffprobe et gardées en base
+- Page « Diagnostic » : erreurs de scan, formats ignorés, doublons, titres non reconnus, correction film / série
+- Scan robuste : un fichier qui pose problème est signalé sans bloquer les autres
+- Un même film en plusieurs fichiers devient un film à plusieurs versions (avant, un seul fichier restait visible)
+- Distinction film / série plus stricte (un film numéroté, comme « Mission Impossible 3 », n'est plus pris pour un épisode)
+- Formats supplémentaires : `.mpg`, `.mpeg`, `.ts`, `.m2ts`, `.mts`, `.flv`, `.divx`, `.ogv`, `.3gp`
+- Tests automatiques (pytest) et exécution sur GitHub Actions
+
 ## 1.2.3
 - Menu « Ouvrir dans un lecteur » sur téléphone : VLC, MX Player, menu Android, copie du lien, navigateur
 
