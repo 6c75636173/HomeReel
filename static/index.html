@@ -54,6 +54,11 @@ input[type=range]{width:100%;accent-color:var(--bulb)}
 .av{width:96px;height:96px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 40px Georgia,serif;background:linear-gradient(160deg,#25404d,#16252e);border:2px solid transparent}
 .prof:hover .av,.prof:focus-visible .av{border-color:var(--bulb)}
 #who{color:var(--dim)}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:14px 28px 0}
+.chip{flex:0 0 auto;display:inline-flex;align-items:center;background:none;border:1px solid #2c404c;color:var(--ink);border-radius:999px;padding:3px 14px;font:inherit;font-size:14px;cursor:pointer}
+.chip.on,.chip:hover{border-color:var(--bulb);color:var(--bulb)}
+.x2{background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0 0 0 6px}
+#bulk{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 28px 0;color:var(--dim)}
 .vf{position:absolute;left:6px;bottom:10px;background:#000b;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700}
 #info h3{font:600 17px Georgia,serif;margin:20px 0 6px}
 .dg{font-size:14px;color:var(--dim);word-break:break-all;margin:4px 0}
@@ -75,6 +80,7 @@ input[type=range]{width:100%;accent-color:var(--bulb)}
   <span id="st"></span>
   <select id="lang" title="Langue audio préférée"><option value="fre">Audio : Français</option><option value="eng">Audio : Anglais</option><option value="spa">Audio : Espagnol</option><option value="ger">Audio : Allemand</option><option value="ita">Audio : Italien</option><option value="jpn">Audio : Japonais</option><option value="por">Audio : Portugais</option></select><span id="who"></span><button class="btn" id="logout">Changer de profil</button>
 </header>
+<div id="chips" hidden></div><div id="bulk" hidden></div><datalist id="bnames"></datalist>
 <h2 class="sec" id="ch" hidden>Continuer</h2><div class="grid" id="cont" hidden></div>
 <main class="grid" id="grid"></main>
 </div>
@@ -86,7 +92,11 @@ const J=(u,o)=>fetch(u,o).then(r=>{if(r.status===401){showLogin();throw 0}return
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 let lib={movies:[],shows:[],cont:[]},tab='movies',idx={},ME={local:false};
 const MOBILE=/Android|iPhone|iPad/i.test(navigator.userAgent);
+let badge='';
 const art=it=>it.poster?h('img',{src:'/poster/'+it.poster,alt:it.title}):h('div',{class:'fb'},it.title);
+const norm=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const hay=it=>it._h||(it._h=norm([it.title,it.orig,it.collection,...(it.badges||[]),...(it.versions||[]).map(v=>v.label)].join(' ')));
+const match=(it,q)=>norm(q).split(' ').every(w=>!w||hay(it).includes(w));
 const SORTS={az:(a,b)=>a.title.localeCompare(b.title),year:(a,b)=>(b.year||0)-(a.year||0),new:(a,b)=>b.added-a.added,note:(a,b)=>(b.vote||0)-(a.vote||0)};
 
 function reindex(){idx={};for(const m of lib.movies){m.versions[0]=m;for(const v of m.versions)idx[v.item_id]=v}for(const s of lib.shows)for(const[n,l]of Object.entries(s.seasons))for(const e of l){e.versions[0]=e;for(const v of e.versions){v.show=s;v.season=n;v.entry=e;idx[v.item_id]=v}}}
@@ -95,9 +105,17 @@ function render(){
   const q=$('#q').value.trim().toLowerCase(),gs=$('#genre'),g=$('#grid'),all=lib[tab];
   const genres=[...new Set(all.flatMap(i=>(i.genres||'').split(', ').filter(Boolean)))].sort(),cur=gs.value;
   gs.replaceChildren(h('option',{value:''},'Tous les genres'),...genres.map(x=>h('option',{value:x},x)));gs.value=genres.includes(cur)?cur:'';
-  const list=all.filter(i=>i.title.toLowerCase().includes(q)&&(!gs.value||(i.genres||'').includes(gs.value))&&(!$('#lf').value||(i.langs||[]).includes(ME.lang))).sort(SORTS[$('#sort').value]);
+  const list=all.filter(i=>match(i,q)&&(!badge||(i.badges||[]).includes(badge)||i.collection===badge)&&(!gs.value||(i.genres||'').includes(gs.value))&&(!$('#lf').value||(i.langs||[]).includes(ME.lang))).sort(SORTS[$('#sort').value]);
+  const names={};for(const i of all)for(const n of new Set([...(i.badges||[]),i.collection].filter(Boolean)))(names[n]=names[n]||[]).push(i);
+  const bar=$('#chips');bar.replaceChildren(...Object.entries(names).filter(([n,l])=>l.length>1||n===badge).sort((a,b)=>b[1].length-a[1].length).slice(0,40)
+    .map(([n,l])=>h('button',{class:'chip'+(n===badge?' on':''),onclick:()=>{badge=badge===n?'':n;render()}},`${n} · ${l.length}`)));bar.hidden=!bar.children.length;
+  $('#bnames').replaceChildren(...[...new Set([...lib.movies,...lib.shows].flatMap(i=>i.badges||[]))].map(n=>h('option',{value:n})));
+  const bk=$('#bulk');bk.replaceChildren();
+  if(q&&list.length>1){const inp=h('input',{type:'text',value:q,list:'bnames',placeholder:'Nom du badge'});
+    bk.append(h('span',{},`${list.length} résultats · badge :`),inp,h('button',{class:'btn',onclick:async()=>{if(!inp.value.trim())return;await post('/api/badges',{name:inp.value,keys:list.map(i=>i.key)});await load()}},'Ajouter ces films'))}
+  bk.hidden=!bk.children.length;
   const c=$('#cont'),ents=[...lib.movies,...lib.shows];c.replaceChildren();
-  if(!q&&!gs.value)for(const x of lib.cont){const it=ents.find(e=>e.key===x.key);if(!it)continue;
+  if(!q&&!gs.value&&!badge)for(const x of lib.cont){const it=ents.find(e=>e.key===x.key);if(!it)continue;
     const b=h('button',{class:'card',title:'Continuer : '+it.title},art(it),h('div',{class:'bar'},h('i',{style:`width:${Math.min(100,x.pos/(x.dur||1)*100)}%`})));
     b.onclick=()=>openCard(it,b,x.item_id);c.append(b)}
   c.hidden=$('#ch').hidden=!c.children.length;
@@ -119,8 +137,19 @@ function openCard(it,card,autoId){
 
 const save=(id,pos,dur,seen=0)=>{if(!dur||!isFinite(dur))return;const e=idx[id];e.pos=seen?0:pos;if(seen||pos/dur>.92)e.seen=1;post('/api/progress/'+id,{pos,dur,seen})};
 
+function badgeRow(it){
+  const row=h('div',{class:'row'}),inp=h('input',{type:'text',list:'bnames',placeholder:'Ajouter un badge…'});
+  const add=async()=>{const n=inp.value.trim();if(!n)return;await post('/api/badges',{name:n,keys:[it.key]});it.badges=[...(it.badges||[]),n];inp.value='';draw();load()};
+  const draw=()=>row.replaceChildren(
+    ...(it.badges||[]).map(n=>h('span',{class:'chip on'},n,h('button',{class:'x2',title:'Retirer ce badge',onclick:async()=>{await post('/api/badges/remove',{name:n,key:it.key});it.badges=it.badges.filter(b=>b!==n);draw();load()}},'×'))),
+    ...(it.collection&&!(it.badges||[]).includes(it.collection)?[h('span',{class:'chip',title:'Saga TMDB'},it.collection)]:[]),
+    inp,h('button',{class:'btn',onclick:add},'+ Badge'));
+  draw();return row;
+}
+
 function info(it){
   const box=h('div',{id:'info'},h('h2',{},it.title),h('div',{class:'yr'},[it.year,it.genres,it.vote?'★ '+it.vote.toFixed(1):''].filter(Boolean).join(' · ')),it.label?h('div',{class:'dg'},it.label):'',h('p',{class:'ov'},it.overview||'Pas de résumé.'));
+  box.append(badgeRow(it));
   const player=h('div'),ext=id=>ME.local?h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC'):extMenu(id);
   let onNext=()=>{};
   async function play(id){
@@ -211,7 +240,7 @@ function extMenu(id){
 const closeP=()=>{$('#ov').style.display='none';$('#panel').replaceChildren()};
 $('#close').onclick=closeP;$('#ov').onclick=e=>{if(e.target.id==='ov')closeP()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeP()});
-for(const t of['movies','shows'])$('#t-'+t).onclick=()=>{tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='t-'+t));render()};
+for(const t of['movies','shows'])$('#t-'+t).onclick=()=>{tab=t;badge='';document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='t-'+t));render()};
 for(const s of['#q','#genre','#sort','#lf'])$(s).oninput=render;
 async function load(){lib=await J('/api/library');reindex();render()}
 async function poll(){const s=await J('/api/status');$('#st').textContent=s.msg;if(s.running){setTimeout(poll,1500);load()}else load()}
@@ -244,6 +273,7 @@ async function openDiag(){
     h('button',{class:'btn',onclick:()=>openByKey(f.key)},'Fiche'),h('button',{class:'btn',onclick:()=>override(f.path,'movie')},'C’est un film'),h('button',{class:'btn',onclick:()=>override(f.path,'tv')},'C’est une série'))));
   p.style.cssText='transform:none;opacity:1';
   p.replaceChildren(h('div',{id:'info'},h('h2',{},'Diagnostic'),row(`${d.total} fichiers reconnus · dernier scan : ${R.at||'—'}`),
+    ...sec('Dossiers introuvables (disque débranché ? la bibliothèque est conservée)',(R.missing||[]).map(row),(R.missing||[]).length),
     ...sec('Erreurs de scan',R.errors.map(e=>row(`${e.path} : ${e.error}`)),R.errors.length),
     ...sec('Formats ignorés (.vob, .rmvb…)',R.skipped.map(row),R.skipped.length),
     ...sec('Même film en plusieurs fichiers (regroupés en versions)',d.duplicates.map(x=>row(`${x.title} : ${x.paths.join(' | ')}`)),d.duplicates.length),

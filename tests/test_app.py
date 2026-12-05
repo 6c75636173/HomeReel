@@ -239,3 +239,51 @@ def test_diagnostic_flags_two_files_on_the_same_card(hr):
         db.execute("UPDATE meta SET tmdb_id=42 WHERE key LIKE 'movie:inception%' OR key LIKE 'movie:gladiator%'")
     d = c.get("/api/diagnostic").get_json()
     assert len(d["same_card"]) == 1 and len(d["same_card"][0]["files"]) >= 2
+
+
+def test_badges_add_and_remove(hr):
+    c = login(hr)
+    keys = [m["key"] for m in c.get("/api/library").get_json()["movies"] if m["title"] in ("Inception", "Gladiator")]
+    assert c.post("/api/badges", json={"name": "Favoris", "keys": keys}).status_code == 200
+    assert c.post("/api/badges", json={"name": "favoris", "keys": keys[:1]}).status_code == 200  # la casse est ignorée
+    movies = c.get("/api/library").get_json()["movies"]
+    assert all(m["badges"] == ["Favoris"] for m in movies if m["key"] in keys)
+    for k in keys:
+        c.post("/api/badges/remove", json={"name": "Favoris", "key": k})
+    assert all(m["badges"] == [] for m in c.get("/api/library").get_json()["movies"])
+    with hr.db() as db:
+        assert db.execute("SELECT COUNT(*) FROM badges").fetchone()[0] == 0
+
+
+def _fake_tmdb(hr, monkeypatch):
+    details = {"title": "Rogue One", "original_title": "Rogue One: A Star Wars Story", "overview": "x", "genres": [],
+               "release_date": "2016-12-14", "belongs_to_collection": {"name": "Star Wars Anthology"}}
+    monkeypatch.setattr(hr, "tmdb", lambda path, **p: details)
+    monkeypatch.setattr(hr, "grab", lambda *a, **k: "")
+
+
+def test_tmdb_details_fill_original_title_and_saga(hr, monkeypatch):
+    _fake_tmdb(hr, monkeypatch)
+    with hr.db() as db:
+        key = db.execute("SELECT key FROM meta WHERE key LIKE 'movie:gladiator%'").fetchone()["key"]
+    hr.apply_tmdb(key, "movie", 1)
+    m = movie(login(hr), "Rogue One")
+    assert m["orig"].endswith("A Star Wars Story") and m["collection"] == "Star Wars Anthology"
+
+
+def test_old_entries_are_completed(hr, monkeypatch):
+    _fake_tmdb(hr, monkeypatch)
+    hr.CFG["tmdb_api_key"] = "x" * 32
+    with hr.db() as db:
+        db.execute("UPDATE meta SET tmdb_id=7 WHERE key LIKE 'movie:gladiator%'")
+    hr.backfill_meta()
+    assert movie(login(hr), "Rogue One")["collection"] == "Star Wars Anthology"
+
+
+def test_unplugged_drive_keeps_the_library(hr):
+    c = login(hr)
+    before = len(c.get("/api/library").get_json()["movies"])
+    hr.MEDIA.rename(hr.MEDIA.with_name("media_off"))
+    hr.scan_files()
+    assert len(c.get("/api/library").get_json()["movies"]) == before
+    assert hr.REPORT["missing"]

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+- Badges : pastilles pour regrouper un univers, sagas TMDB automatiques et badges personnels (création en un clic depuis une recherche, ou depuis la fiche)
+- Recherche améliorée : accents, ponctuation et ordre des mots ignorés ; cherche aussi dans le titre original, le nom du fichier, la saga et les badges
+- Les fiches déjà enregistrées sont complétées automatiquement au prochain scan
+- Un dossier introuvable (disque débranché) ne vide plus la bibliothèque, les badges ni la progression
+
 ## 1.3.2
 - Le nom du fichier est affiché sous le titre dans la fiche d'un film
 - Diagnostic : repère les fichiers différents qui ont reçu la même fiche TMDB (cas typique d'une mauvaise reconnaissance) et propose de les corriger

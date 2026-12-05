@@ -46,11 +46,15 @@ def init():
             seen INTEGER DEFAULT 0, updated TEXT, PRIMARY KEY(profile_id, item_id));
         CREATE TABLE IF NOT EXISTS item_probe(item_id INTEGER PRIMARY KEY, mtime REAL, size INTEGER, data TEXT);
         CREATE TABLE IF NOT EXISTS overrides(path TEXT PRIMARY KEY, kind TEXT);
+        CREATE TABLE IF NOT EXISTS badges(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS badge_items(badge_id INTEGER, key TEXT, PRIMARY KEY(badge_id, key));
         """)
-        try:
-            c.execute("ALTER TABLE profiles ADD COLUMN lang TEXT DEFAULT 'fre'")
-        except sqlite3.OperationalError:
-            pass
+        for stmt in ("ALTER TABLE profiles ADD COLUMN lang TEXT DEFAULT 'fre'",
+                     "ALTER TABLE meta ADD COLUMN orig TEXT", "ALTER TABLE meta ADD COLUMN collection TEXT"):
+            try:
+                c.execute(stmt)
+            except sqlite3.OperationalError:
+                pass
 
 
 def first(v):
@@ -84,14 +88,16 @@ def grab(path, name, size="w500"):
 def apply_tmdb(key, kind, tid, lock=False):
     d = tmdb(f"/{kind}/{tid}")
     year = (d.get("release_date") or d.get("first_air_date") or "")[:4]
+    orig = d.get("original_title") or d.get("original_name") or ""
+    coll = (d.get("belongs_to_collection") or {}).get("name") or ""
     with db() as c:
         c.execute("""UPDATE meta SET title=?, year=COALESCE(?, year), overview=?, poster=?, backdrop=?,
-                     genres=?, vote=?, tmdb_id=?, locked=? WHERE key=?""",
+                     genres=?, vote=?, tmdb_id=?, locked=?, orig=?, collection=? WHERE key=?""",
                   (d.get("title") or d.get("name"), int(year) if year else None, d.get("overview", ""),
                    grab(d.get("poster_path"), f"{kind}_{tid}.jpg"),
                    grab(d.get("backdrop_path"), f"{kind}_{tid}_bg.jpg", "w780"),
                    ", ".join(g["name"] for g in d.get("genres", [])), d.get("vote_average"),
-                   tid, int(lock), key))
+                   tid, int(lock), orig, coll, key))
 
 
 def key_ok():
@@ -123,6 +129,22 @@ def fetch_meta():
             continue
 
 
+def backfill_meta():
+    """Complète les fiches enregistrées avant l'arrivée des badges (titre original, saga TMDB)."""
+    if not key_ok():
+        return
+    with db() as c:
+        rows = c.execute("SELECT key, kind, tmdb_id, locked FROM meta WHERE tmdb_id IS NOT NULL AND orig IS NULL").fetchall()
+    for i, r in enumerate(rows, 1):
+        status["msg"] = f"Mise à jour des fiches {i}/{len(rows)}"
+        try:
+            apply_tmdb(r["key"], r["kind"], r["tmdb_id"], bool(r["locked"]))
+        except PermissionError:
+            return
+        except (requests.RequestException, KeyError, ValueError):
+            continue
+
+
 def fetch_episodes():
     if not key_ok():
         return
@@ -148,7 +170,7 @@ def fetch_episodes():
 SKIPPED_EXT = {".vob", ".rmvb", ".asf"}
 AMBIGUOUS = {".ts", ".mts"}  # souvent du code TypeScript : on exige une vraie taille de film
 HINT = re.compile(r"(s[eé]ries?|saisons?|seasons?|[eé]pisodes?|\btv\b)", re.I)
-REPORT = {"at": "", "found": 0, "errors": [], "skipped": []}
+REPORT = {"at": "", "found": 0, "errors": [], "skipped": [], "missing": []}
 
 
 def find_media():
@@ -199,10 +221,13 @@ def scan_files():
     media, skipped = find_media()
     found = {p: (rel, rn) for p, rel, rn in media}
     errors = []
+    gone = [str(Path(f)) for f in CFG["folders"] if not Path(f).exists()]
     with db() as c:
         known = {r["path"] for r in c.execute("SELECT path FROM items")}
         over = {r["path"]: r["kind"] for r in c.execute("SELECT * FROM overrides")}
         for p in known - set(found):
+            if any(p.startswith(r) for r in gone):  # disque débranché : on garde tout
+                continue
             c.execute("DELETE FROM items WHERE path=?", (p,))
         for path, (rel, rn) in found.items():
             if path in known:
@@ -215,7 +240,9 @@ def scan_files():
         c.execute("DELETE FROM episodes WHERE key NOT IN (SELECT key FROM meta)")
         c.execute("DELETE FROM watch WHERE item_id NOT IN (SELECT id FROM items)")
         c.execute("DELETE FROM item_probe WHERE item_id NOT IN (SELECT id FROM items)")
-    REPORT.update(at=time.strftime("%Y-%m-%d %H:%M:%S"), found=len(found), errors=errors, skipped=skipped[:200])
+        c.execute("DELETE FROM badge_items WHERE key NOT IN (SELECT key FROM meta)")
+        c.execute("DELETE FROM badges WHERE id NOT IN (SELECT badge_id FROM badge_items)")
+    REPORT.update(at=time.strftime("%Y-%m-%d %H:%M:%S"), found=len(found), errors=errors, skipped=skipped[:200], missing=gone)
 
 
 def probe_all():
@@ -241,6 +268,7 @@ def run_scan(fn=None):
         else:
             scan_files()
             fetch_meta()
+            backfill_meta()
             fetch_episodes()
             probe_all()
         if not status["msg"].startswith("Clé"):
@@ -392,6 +420,9 @@ def library():
                          (session["pid"],)).fetchall()
         eps = {(r["key"], r["season"], r["episode"]): r for r in c.execute("SELECT * FROM episodes")}
         probes = {r["item_id"]: r["data"] for r in c.execute("SELECT item_id, data FROM item_probe")}
+        badges = {}
+        for r in c.execute("SELECT b.name, i.key FROM badges b JOIN badge_items i ON i.badge_id=b.id"):
+            badges.setdefault(r["key"], []).append(r["name"])
     movies, shows, cont = {}, {}, []
     for it in rows:
         m = metas.get(it["key"])
@@ -400,8 +431,9 @@ def library():
         langs = None
         if it["id"] in probes:
             langs = sorted({a["code"] for a in json.loads(probes[it["id"]])["audio"] if a["code"]})
-        pub = {k: m[k] for k in ("key", "title", "year", "overview", "poster", "backdrop", "genres", "vote")}
+        pub = {k: m[k] for k in ("key", "title", "year", "overview", "poster", "backdrop", "genres", "vote", "orig", "collection")}
         pub["added"] = it["id"]
+        pub["badges"] = sorted(badges.get(it["key"], []))
         fp = Path(it["path"])
         base = {"item_id": it["id"], "pos": it["pos"] or 0, "seen": it["seen"] or 0, "langs": langs,
                 "label": fp.parent.name if fp.name.upper() == "VIDEO_TS" else fp.name,
@@ -689,6 +721,30 @@ def fix():
     with db() as c:
         c.execute("DELETE FROM episodes WHERE key=?", (d["key"],))
     threading.Thread(target=run_scan, args=(fetch_episodes,), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.post("/api/badges")
+def badge_add():
+    d = request.get_json(force=True)
+    name, keys = str(d.get("name", "")).strip()[:40], d.get("keys", [])
+    if not name or not isinstance(keys, list):
+        abort(400)
+    with db() as c:
+        c.execute("INSERT OR IGNORE INTO badges(name) VALUES(?)", (name,))
+        bid = c.execute("SELECT id FROM badges WHERE name=?", (name,)).fetchone()["id"]
+        c.executemany("INSERT OR IGNORE INTO badge_items VALUES(?,?)", [(bid, k) for k in keys if isinstance(k, str)])
+    return jsonify(ok=True)
+
+
+@app.post("/api/badges/remove")
+def badge_remove():
+    d = request.get_json(force=True)
+    with db() as c:
+        row = c.execute("SELECT id FROM badges WHERE name=?", (d.get("name", ""),)).fetchone()
+        if row:
+            c.execute("DELETE FROM badge_items WHERE badge_id=? AND key=?", (row["id"], d.get("key", "")))
+            c.execute("DELETE FROM badges WHERE id NOT IN (SELECT badge_id FROM badge_items)")
     return jsonify(ok=True)
 
 

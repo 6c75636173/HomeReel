@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.3.2** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.4.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -15,7 +15,9 @@ Version actuelle : **1.3.2** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 - Lecteur intégré : choix de la langue audio, mixage stéréo, sous-titres externes (`.srt`) et intégrés aux `.mkv`
 - Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans ta langue, et un badge « VF » signale les films qui l'ont
 - Page « Diagnostic » : erreurs de scan, films non reconnus, doublons et formats ignorés, avec correction film / série
-- Tri, filtre par genre, recherche
+- Recherche qui comprend les accents, la ponctuation, le titre original, le nom du fichier et la saga : « star wars » trouve tout l'univers
+- **Badges** : regroupe les films d'un même univers (Star Wars, Moi, moche et méchant…), à la main ou en un clic depuis une recherche
+- Tri, filtre par genre
 - Lecture dans le navigateur (conversion ffmpeg si besoin) ou dans ton lecteur habituel
 - Accès depuis un téléphone ou une TV du réseau local
 - Aucun compte, aucun serveur externe : seules les requêtes TMDB sortent de ton PC
@@ -93,6 +95,21 @@ Chaque profil a aussi une **langue audio préférée** (liste « Audio » en hau
 2. **TMDB** : une seule requête par titre pour l'affiche et les informations, puis les images sont enregistrées dans `cache/`. Ensuite tout s'affiche hors ligne.
 3. **Affichage** : le texte en haut à droite indique l'avancement. Le bouton **Actualiser** relance le scan.
 
+## Recherche et badges
+
+La recherche ignore les accents et la ponctuation et cherche dans le titre français, le **titre original**, le **nom du fichier**, la **saga TMDB** et les badges. Les mots peuvent être dans n'importe quel ordre : « moche mechant » trouve « Moi, moche et méchant 2 ».
+
+Sous la barre du haut, des **badges** (en forme de pastilles) regroupent les films d'un même univers. Un clic filtre la liste, un second clic enlève le filtre. Il y en a de deux sortes :
+
+- **Les sagas TMDB**, ajoutées automatiquement (« Star Wars Collection »…). TMDB sépare parfois un univers en plusieurs sagas, par exemple les films des Minions et ceux de « Moi, moche et méchant ».
+- **Tes badges**, pour réunir ce que TMDB sépare. Deux façons de les créer :
+  1. Tape une recherche (par exemple `star wars`) : une barre propose « Ajouter ces films » à un badge, dont le nom est déjà rempli. Tous les résultats y entrent d'un coup.
+  2. Dans la fiche d'un film, tape un nom dans « Ajouter un badge… ». La croix d'un badge le retire de ce film.
+
+Un film peut avoir plusieurs badges. Les badges sont partagés entre les profils. Si un badge ne contient plus aucun film, il disparaît.
+
+Si un dossier de ta configuration est introuvable (disque débranché), le scan ne supprime rien : la bibliothèque, les badges et la progression sont conservés, et le Diagnostic signale le dossier.
+
 ## Diagnostic
 
 Le bouton **Diagnostic** (en haut) montre ce que le dernier scan a trouvé : les fichiers qui ont posé problème, les formats ignorés (`.vob` isolés, `.rmvb`, `.asf`), les films présents en plusieurs fichiers (regroupés comme « versions » dans la fiche), les fichiers différents qui affichent la même fiche TMDB (souvent une mauvaise reconnaissance) et les titres non reconnus sur TMDB. Pour ces derniers, « C'est un film » ou « C'est une série » corrige le classement, et « Fiche » ouvre la fiche pour choisir la bonne jaquette.
@@ -133,7 +150,7 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 
 ## Limites connues
 
-- Pas de regroupement des films en sagas
+- Les sagas TMDB ne couvrent pas tout un univers : c'est le rôle des badges personnels
 - Les films en AC3 ou DTS sont reconvertis à chaque lecture sur téléphone (aucune version optimisée n'est gardée)
 - Sous-titres intégrés : seuls les formats texte sont gérés (pas les sous-titres image des DVD et Blu-ray, de type PGS)
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
