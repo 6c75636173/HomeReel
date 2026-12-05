@@ -28,7 +28,7 @@ input[type=search]{flex:1;min-width:150px;max-width:300px}
 #empty{padding:40px 28px;color:var(--dim)}
 #ov{position:fixed;inset:0;z-index:10;background:rgba(5,10,13,.82);display:none;align-items:center;justify-content:center;padding:20px}
 #panel{display:flex;gap:28px;width:min(960px,100%);max-height:92vh;overflow:auto;background:var(--panel) center/cover;border-radius:10px;padding:26px;transform-origin:top left}
-#panel .poster{flex:0 0 240px;aspect-ratio:2/3;border-radius:6px;overflow:hidden}
+#panel .poster{flex:0 0 240px;align-self:flex-start;aspect-ratio:2/3;border-radius:6px;overflow:hidden}
 #panel .poster img{width:100%;height:100%;object-fit:cover}
 #info{flex:1;min-width:0}
 #info h2{margin:0;font:700 30px Georgia,serif}
@@ -89,7 +89,7 @@ const MOBILE=/Android|iPhone|iPad/i.test(navigator.userAgent);
 const art=it=>it.poster?h('img',{src:'/poster/'+it.poster,alt:it.title}):h('div',{class:'fb'},it.title);
 const SORTS={az:(a,b)=>a.title.localeCompare(b.title),year:(a,b)=>(b.year||0)-(a.year||0),new:(a,b)=>b.added-a.added,note:(a,b)=>(b.vote||0)-(a.vote||0)};
 
-function reindex(){idx={};for(const m of lib.movies){m.versions[0]=m;for(const v of m.versions)idx[v.item_id]=v}for(const s of lib.shows)for(const[n,l]of Object.entries(s.seasons))for(const e of l){e.show=s;e.season=n;idx[e.item_id]=e}}
+function reindex(){idx={};for(const m of lib.movies){m.versions[0]=m;for(const v of m.versions)idx[v.item_id]=v}for(const s of lib.shows)for(const[n,l]of Object.entries(s.seasons))for(const e of l){e.versions[0]=e;for(const v of e.versions){v.show=s;v.season=n;v.entry=e;idx[v.item_id]=v}}}
 
 function render(){
   const q=$('#q').value.trim().toLowerCase(),gs=$('#genre'),g=$('#grid'),all=lib[tab];
@@ -161,7 +161,9 @@ function info(it){
     const seen=h('button',{class:'btn',onclick:async()=>{e.seen=e.seen?0:1;e.pos=0;await post('/api/seen/'+id,{seen:e.seen});seen.textContent=e.seen?'Marquer non vu':'Marquer vu';render()}},e.seen?'Marquer non vu':'Marquer vu');
     v.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement===v)screen.orientation?.lock?.('landscape')?.catch(()=>{});else screen.orientation?.unlock?.()});
     const fs=h('button',{class:'btn',onclick:()=>{if(v.requestFullscreen)v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()}},'Plein écran');
-    player.append(v,note,h('div',{class:'row'},aSel,mSel,sSel),slider,h('div',{class:'row'},fs,ext(id),seen));
+    const vsel=e.entry&&e.entry.versions.length>1?h('select',{title:'Version'},...e.entry.versions.map(x=>h('option',{value:x.item_id},x.label))):'';
+    if(vsel){vsel.value=id;vsel.onchange=()=>play(+vsel.value)}
+    player.append(v,note,h('div',{class:'row'},vsel,aSel,mSel,sSel),slider,h('div',{class:'row'},fs,ext(id),seen));
     start(e.pos>20?e.pos:0);
   }
   if(it.item_id){
@@ -177,7 +179,7 @@ function info(it){
         h('span',{},h('b',{},`${e.episode??'?'}. ${e.name||'Épisode '+e.episode}${e.seen?' ✓':''}`),h('small',{},e.overview||'')));
       r.onclick=()=>pick(e);return r}));
     const pick=e=>{sel.value=e.season;show();list.querySelector(`[data-id="${e.item_id}"]`)?.classList.add('on');play(e.item_id)};
-    onNext=id=>{const e=idx[id],l=it.seasons[e.season],n=l[l.indexOf(e)+1]||(it.seasons[seasons[seasons.indexOf(e.season)+1]]||[])[0];if(n)pick(n)};
+    onNext=id=>{const e=idx[id].entry||idx[id],l=it.seasons[e.season],n=l[l.indexOf(e)+1]||(it.seasons[seasons[seasons.indexOf(e.season)+1]]||[])[0];if(n)pick(n)};
     sel.onchange=show;show();box.append(h('div',{class:'row'},sel),player,list);box.start=id=>pick(idx[id]);
   }
   const res=h('div',{class:'res'}),inp=h('input',{type:'search',value:it.title}),fx=h('div',{hidden:''},h('div',{class:'row'},inp,h('button',{class:'btn',onclick:go},'Chercher')),res);
@@ -222,7 +224,7 @@ async function showLogin(){
   const ps=await fetch('/api/profiles').then(r=>r.json()),box=h('div',{class:'profiles'}),form=h('div',{class:'row'}),msg=h('p',{class:'err'});
   const fail=async r=>{const e=await r.json();msg.textContent=e.error==='auth'?'Seul le PC qui héberge HomeReel peut créer un profil.':e.error};
   const enter=async(p,pin)=>{const r=await post('/api/login',{id:p.id,pin});r.ok?go():fail(r)};
-  const askPin=p=>{const i=h('input',{type:'password',placeholder:'Code de '+p.name,inputmode:'numeric'}),ok=()=>enter(p,i.value);
+  const askPin=p=>{const i=h('input',{type:'password',placeholder:'Code de '+p.name,autocomplete:'off',autocapitalize:'off',autocorrect:'off'}),ok=()=>enter(p,i.value);
     i.onkeydown=e=>{if(e.key==='Enter')ok()};form.replaceChildren(i,h('button',{class:'btn play',onclick:ok},'Entrer'));i.focus()};
   for(const p of ps){const b=h('button',{class:'prof'},h('span',{class:'av'},p.name[0].toUpperCase()),h('span',{},p.name+(p.pin?' 🔒':'')));b.onclick=()=>p.pin?askPin(p):enter(p,'');box.append(b)}
   const add=h('button',{class:'prof'},h('span',{class:'av'},'+'),h('span',{},'Ajouter un profil'));

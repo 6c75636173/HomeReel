@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+- Le champ du code de profil n'impose plus le clavier numérique sur téléphone (un code avec des lettres ne pouvait plus être saisi)
+- Commande `python app.py reset-pin NomDuProfil` pour supprimer un code oublié
+- Fiches : l'affiche garde ses proportions quand la fiche est longue (séries)
+- Un épisode présent en plusieurs fichiers n'apparaît plus en double : une ligne, avec un choix de version dans le lecteur
+- Captures d'écran dans le README
+
 ## 1.3.0
 - Langue audio préférée par profil : choix automatique de la piste ou des sous-titres, avertissement si la langue manque, badge « VF » et filtre « Avec ma langue »
 - Pistes audio et sous-titres lues une seule fois par ffprobe et gardées en base

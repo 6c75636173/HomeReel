@@ -415,9 +415,14 @@ def library():
             s = shows.setdefault(it["key"], {**pub, "seasons": {}})
             s["added"] = max(s["added"], it["id"])
             e = eps.get((it["key"], it["season"], it["episode"]))
-            s["seasons"].setdefault(str(it["season"]), []).append(
-                {**base, "episode": it["episode"], "name": e["name"] if e else "",
-                 "overview": e["overview"] if e else "", "still": e["still"] if e else ""})
+            lst = s["seasons"].setdefault(str(it["season"]), [])
+            twin = next((x for x in lst if x["episode"] == it["episode"]), None)
+            if twin:  # même épisode en plusieurs fichiers : une seule ligne, plusieurs versions
+                twin["versions"].append(base)
+            else:
+                lst.append({**base, "episode": it["episode"], "name": e["name"] if e else "",
+                            "overview": e["overview"] if e else "", "still": e["still"] if e else "",
+                            "versions": [base]})
         if base["pos"] > 30 and not base["seen"]:
             cont.append({"key": it["key"], "item_id": it["id"], "pos": base["pos"], "dur": it["dur"] or 0,
                          "at": it["updated"] or ""})
@@ -428,7 +433,7 @@ def library():
     for mv in movies.values():
         mv["langs"] = union(mv["versions"])
     for sh in shows.values():
-        sh["langs"] = union([e for l in sh["seasons"].values() for e in l])
+        sh["langs"] = union([v for l in sh["seasons"].values() for e in l for v in e["versions"]])
     cont.sort(key=lambda x: x["at"], reverse=True)
     srt = lambda d: sorted(d.values(), key=lambda x: x["title"].lower())
     return jsonify(movies=srt(movies), shows=srt(shows), cont=cont[:12])
@@ -735,8 +740,16 @@ def get_status():
     return jsonify(status)
 
 
+def reset_pin(name):
+    with db() as c:
+        return c.execute("UPDATE profiles SET pin=NULL WHERE name=?", (name,)).rowcount
+
+
 if __name__ == "__main__":
     init()
+    if len(sys.argv) == 3 and sys.argv[1] == "reset-pin":
+        print("Code supprimé." if reset_pin(sys.argv[2]) else "Profil introuvable.")
+        sys.exit()
     host, port = CFG.get("host", "127.0.0.1"), CFG.get("port", 5000)
     if host != "127.0.0.1":
         print("HomeReel est ouvert au réseau local : donne un code à tes profils.")

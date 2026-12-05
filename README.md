@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.3.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.3.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -19,6 +19,12 @@ Version actuelle : **1.3.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 - Lecture dans le navigateur (conversion ffmpeg si besoin) ou dans ton lecteur habituel
 - Accès depuis un téléphone ou une TV du réseau local
 - Aucun compte, aucun serveur externe : seules les requêtes TMDB sortent de ton PC
+
+## Aperçu
+
+<p align="center"><img src="docs/screenshots/profils.png" width="40%" alt="Écran « Qui regarde ? »"></p>
+<p align="center"><img src="docs/screenshots/bibliotheque.png" width="95%" alt="Bibliothèque avec jaquettes et badges VF"></p>
+<p align="center"><img src="docs/screenshots/fiche.png" width="75%" alt="Fiche d'un film"></p>
 
 ## Transparence : projet réalisé avec une IA
 
@@ -70,7 +76,7 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 
 ## Profils
 
-Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif, la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
+Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif (code oublié : `python app.py reset-pin NomDuProfil`, à lancer sur le PC), la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
 
 Chaque profil a aussi une **langue audio préférée** (liste « Audio » en haut). À l'ouverture d'un film, le lecteur choisit la piste dans cette langue si elle existe, sinon les sous-titres dans cette langue, sinon il te prévient. Un badge (« VF » pour le français) signale les films qui ont cette piste, et le filtre « Avec ma langue » les isole. Les pistes sont lues par ffprobe en arrière-plan après chaque scan, une seule fois par fichier.
 
@@ -117,7 +123,7 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 | Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
 | Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
-| Code de profil perdu | Supprime `homereel.db` (la bibliothèque est reconstruite au prochain scan, la progression est perdue) |
+| Code de profil perdu | Sur le PC : `python app.py reset-pin NomDuProfil` supprime le code de ce profil |
 | La vidéo ne se lit pas | Installe ffmpeg, ou ouvre-la dans un lecteur externe (bouton « Ouvrir dans le lecteur… ») |
 | Pas de son sur le téléphone (volume grisé) | Le film a un son AC3 ou DTS que le navigateur du téléphone ne lit pas : installe ffmpeg sur le PC (conversion automatique en stéréo), ou ouvre-le dans VLC |
 | « Ouvrir dans un lecteur » n'ouvre que le navigateur | Aucune application du téléphone n'accepte les liens vidéo : installe VLC et choisis « VLC », ou utilise « Copier le lien » puis « Flux réseau » dans le lecteur |

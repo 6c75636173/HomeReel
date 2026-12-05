@@ -215,3 +215,19 @@ def test_diagnostic_and_override(hr, monkeypatch):
     assert c.post("/api/override", json={"path": path, "kind": "tv"}).status_code == 200
     hr.scan_files()
     assert any(s["title"].startswith("Mission Impossible") for s in c.get("/api/library").get_json()["shows"])
+
+
+def test_duplicate_episode_files_are_grouped(hr):
+    (hr.MEDIA / "Series/Breaking Bad/Saison 01/Breaking.Bad.S01E01.720p.mkv").write_bytes(b"x" * 100)
+    hr.scan_files()
+    eps = login(hr).get("/api/library").get_json()["shows"][0]["seasons"]["1"]
+    assert len(eps) == 2 and len(eps[0]["versions"]) == 2
+
+
+def test_reset_pin(hr):
+    c = login(hr, "Lucas", pin="abc")
+    c.post("/api/logout")
+    pid = c.get("/api/profiles").get_json()[0]["id"]
+    assert c.post("/api/login", json={"id": pid, "pin": ""}).status_code == 403
+    assert hr.reset_pin("Lucas") == 1 and hr.reset_pin("Inconnu") == 0
+    assert c.post("/api/login", json={"id": pid}).status_code == 200
