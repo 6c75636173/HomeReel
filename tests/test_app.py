@@ -287,3 +287,34 @@ def test_unplugged_drive_keeps_the_library(hr):
     hr.scan_files()
     assert len(c.get("/api/library").get_json()["movies"]) == before
     assert hr.REPORT["missing"]
+
+
+def _stages(hr):
+    for year, season in ((1998, 1), (1999, 2), (2004, 4)):
+        f = hr.MEDIA / f"Series/Initial D ({year})/Saison {season:02d}/Initial.D.S{season:02d}E01.mkv"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x" * 100)
+    hr.scan_files()
+
+
+def test_years_in_folder_names_do_not_split_a_series(hr):
+    _stages(hr)
+    shows = [s for s in login(hr).get("/api/library").get_json()["shows"] if s["title"].startswith("Initial")]
+    assert len(shows) == 1
+    assert sorted(shows[0]["seasons"]) == ["1", "2", "4"]
+
+
+def test_old_split_series_are_merged(hr):
+    _stages(hr)
+    c = login(hr)
+    with hr.db() as db:  # on recrée l'ancien état : une fiche par année, une seule appariée
+        db.execute("INSERT INTO meta(key,kind,title,year,tmdb_id) VALUES('tv:initial d:1999','tv','Initial D',1999,NULL)")
+        db.execute("UPDATE meta SET key='tv:initial d:1998', year=1998, tmdb_id=5 WHERE key='tv:initial d:'")
+        db.execute("UPDATE items SET key='tv:initial d:1998' WHERE key='tv:initial d:' AND season!=2")
+        db.execute("UPDATE items SET key='tv:initial d:1999' WHERE season=2 AND key LIKE 'tv:initial d%'")
+    assert len([s for s in c.get("/api/library").get_json()["shows"] if s["title"] == "Initial D"]) == 2
+    hr.scan_files()
+    shows = [s for s in c.get("/api/library").get_json()["shows"] if s["title"] == "Initial D"]
+    assert len(shows) == 1 and sorted(shows[0]["seasons"]) == ["1", "2", "4"]
+    with hr.db() as db:
+        assert db.execute("SELECT tmdb_id FROM meta WHERE key='tv:initial d:'").fetchone()["tmdb_id"] == 5

@@ -120,6 +120,9 @@ def fetch_meta():
             params["year" if r["kind"] == "movie" else "first_air_date_year"] = r["year"]
         try:
             res = tmdb(f"/search/{r['kind']}", **params).get("results", [])
+            if not res and "year" in params:  # année du fichier erronée : on réessaie sans
+                params.pop("year")
+                res = tmdb(f"/search/{r['kind']}", **params).get("results", [])
             if res:
                 apply_tmdb(r["key"], r["kind"], res[0]["id"])
         except PermissionError:
@@ -211,10 +214,31 @@ def add_item(c, path, rel, root_name, forced=None):
     title = str(first(g.get("title")) or Path(path).stem)
     year = first(g.get("year"))
     kind = "tv" if is_tv else "movie"
-    key = f"{kind}:{title.lower()}:{year or ''}"
-    c.execute("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", (key, kind, title, year))
+    key = f"{kind}:{title.lower()}:{'' if is_tv else (year or '')}"  # une série n'a pas d'année dans son identité
+    c.execute("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", (key, kind, title, None if is_tv else year))
     c.execute("INSERT INTO items(path,key,season,episode) VALUES(?,?,?,?)",
               (path, key, (season or 1) if is_tv else None, ep if is_tv else None))
+
+
+def merge_tv_keys():
+    """Une série = un titre : regroupe les anciennes fiches séparées par année (1998, 1999-2000…)."""
+    with db() as c:
+        groups = {}
+        for r in c.execute("SELECT key, tmdb_id, locked FROM meta WHERE kind='tv'"):
+            groups.setdefault(r["key"].rsplit(":", 1)[0] + ":", []).append(r)
+        for new, rs in groups.items():
+            if len(rs) == 1 and rs[0]["key"] == new:
+                continue
+            olds = [r["key"] for r in rs]
+            best = max(rs, key=lambda r: (r["locked"] or 0, r["tmdb_id"] is not None))["key"]
+            marks = ",".join("?" * len(olds))
+            for k in olds:
+                if k != best:
+                    c.execute("DELETE FROM meta WHERE key=?", (k,))
+            c.execute("UPDATE meta SET key=?, year=NULL WHERE key=?", (new, best))
+            c.execute(f"UPDATE items SET key=? WHERE key IN ({marks})", [new] + olds)
+            c.execute(f"UPDATE OR IGNORE badge_items SET key=? WHERE key IN ({marks})", [new] + olds)
+            c.execute(f"DELETE FROM episodes WHERE key IN ({marks})", olds)  # refaits au prochain passage
 
 
 def scan_files():
@@ -222,6 +246,8 @@ def scan_files():
     found = {p: (rel, rn) for p, rel, rn in media}
     errors = []
     gone = [str(Path(f)) for f in CFG["folders"] if not Path(f).exists()]
+    if not gone:
+        merge_tv_keys()
     with db() as c:
         known = {r["path"] for r in c.execute("SELECT path FROM items")}
         over = {r["path"]: r["kind"] for r in c.execute("SELECT * FROM overrides")}

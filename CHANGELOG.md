@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+- Nouveau lecteur : barre de position cliquable sur toute la durée, même pendant une conversion, temps écoulé / total, volume, plein écran avec commandes, raccourcis clavier, indicateur de chargement
+- Une série n'est plus séparée en plusieurs fiches par les années de ses dossiers (la recherche TMDB échouait pour toutes sauf la première) ; les fiches existantes sont regroupées au prochain scan
+- Si TMDB ne trouve pas un film avec l'année du fichier, nouvelle tentative sans l'année
+
 ## 1.4.0
 - Badges : pastilles pour regrouper un univers, sagas TMDB automatiques et badges personnels (création en un clic depuis une recherche, ou depuis la fiche)
 - Recherche améliorée : accents, ponctuation et ordre des mots ignorés ; cherche aussi dans le titre original, le nom du fichier, la saga et les badges

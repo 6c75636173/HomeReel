@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.4.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.5.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -76,6 +76,10 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 - **N'expose jamais HomeReel sur internet** (pas de redirection de port sur ta box).
 - Sur le PC qui héberge HomeReel, « Ouvrir dans le lecteur du PC » lance ton lecteur habituel. Sur un téléphone, « Ouvrir dans un lecteur » propose VLC, MX Player, le menu des applications Android, ou de copier le lien (à coller dans « Flux réseau » d'un lecteur), grâce à un lien temporaire valable 6 heures. Ce mode lit tous les formats, pistes audio et sous-titres du fichier en plein écran, mais ne mémorise pas la progression.
 
+## Lecteur : commandes
+
+Barre de position cliquable (le film complet, pas seulement la partie déjà chargée), lecture / pause, volume, plein écran, qui garde les commandes visibles. Raccourcis quand le lecteur est sélectionné : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes, **↑ ↓** volume, **F** plein écran, **M** muet.
+
 ## Profils
 
 Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif (code oublié : `python app.py reset-pin NomDuProfil`, à lancer sur le PC), la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
@@ -84,7 +88,7 @@ Chaque profil a aussi une **langue audio préférée** (liste « Audio » en hau
 
 ## Lecture
 
-- **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Pendant une conversion, la barre de position sous la vidéo remplace celle du lecteur. Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
+- **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Le lecteur a ses propres commandes : un clic sur la barre de position va à cet instant, y compris pendant une conversion (compter 1 à 2 secondes d'attente, le temps de relancer ffmpeg). Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
 - **Audio** : le lecteur liste les pistes du fichier (par exemple « Français · AC3 5.1 »). Changer de piste ou choisir le mixage stéréo lance une conversion ffmpeg à partir de l'endroit où tu en es. Il faut **ffmpeg et ffprobe** (installés ensemble).
 - **Sous-titres** : les `.srt` placés à côté de la vidéo (`Film.mkv`, `Film.fr.srt`) et les sous-titres texte intégrés aux `.mkv`, au choix dans le lecteur. L'extraction d'un sous-titre intégré peut prendre un moment la première fois.
 - **DVD non convertis** : les `.iso` et les dossiers `VIDEO_TS` sont listés et s'ouvrent dans VLC (renseigne `vlc_path`).
@@ -126,6 +130,8 @@ Series/
 ```
 
 Plus les noms sont propres, plus la reconnaissance est fiable. Un fichier est classé comme **série** s'il porte un numéro de saison (`S01E02`, dossier `Saison 01`) ou si son chemin contient « Series », « Saison » ou « Episode » ; sinon c'est un film.
+
+Une série est identifiée par son **titre** : les années des dossiers (`1998`, `1999-2000`…) ne la séparent plus en plusieurs fiches. Mets le numéro de saison dans le nom des fichiers (`S02E05`) ou des dossiers (`Saison 02`).
 
 Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`, `.mpeg`, `.ts` et `.mts` (au-delà de 50 Mo), `.m2ts`, `.flv`, `.divx`, `.ogv`, `.3gp`, `.iso` et dossiers `VIDEO_TS`.
 
