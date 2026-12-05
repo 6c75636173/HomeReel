@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.5.0** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.5.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -78,7 +78,7 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 
 ## Lecteur : commandes
 
-Barre de position cliquable (le film complet, pas seulement la partie déjà chargée), lecture / pause, volume, plein écran, qui garde les commandes visibles. Raccourcis quand le lecteur est sélectionné : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes, **↑ ↓** volume, **F** plein écran, **M** muet.
+Quand le navigateur sait lire le film tel quel (le cas courant, y compris le son AC3 sur la plupart des navigateurs de PC, que HomeReel demande au navigateur), c'est le **lecteur natif** : barre complète, avance rapide, tout est instantané. Quand une conversion est nécessaire (son DTS, téléphone…), HomeReel affiche ses propres commandes : barre de position cliquable sur toute la durée, lecture / pause, volume, plein écran. Raccourcis, tant que le lecteur est ouvert : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes (plusieurs appuis de suite = un seul redémarrage de la conversion), **↑ ↓** volume, **F** plein écran, **M** muet.
 
 ## Profils
 

@@ -48,7 +48,7 @@ video{width:100%;max-height:52vh;background:#000;border-radius:6px;margin-top:10
 .x{position:absolute;top:14px;right:20px;background:none;border:0;color:var(--ink);font-size:30px;cursor:pointer}
 input[type=range]{width:100%;accent-color:var(--bulb)}
 .pl{display:flex;flex-direction:column;background:#000;border-radius:6px;margin-top:10px;outline:none}
-.pl video{width:100%;max-height:56vh;flex:1;min-height:0;display:block;margin:0;border-radius:6px 6px 0 0;cursor:pointer}
+.pl video{width:100%;max-height:56vh;flex:1;min-height:0;display:block;margin:0;border-radius:6px}
 .pl:fullscreen video{max-height:none}
 .ctl{display:flex;gap:10px;align-items:center;padding:8px 12px;background:#111c22;border-radius:0 0 6px 6px}
 .pl:fullscreen .ctl{border-radius:0}
@@ -145,6 +145,7 @@ function openCard(it,card,autoId){
 }
 
 const fmt=s=>{s=Math.max(0,Math.floor(s||0));const hh=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');return (hh?hh+':'+p(m):m)+':'+p(x)};
+const canAudio=a=>a.web||((a.codec==='ac3'||a.codec==='eac3')&&!!document.createElement('video').canPlayType(`audio/mp4; codecs="${a.codec==='ac3'?'ac-3':'ec-3'}"`));
 const save=(id,pos,dur,seen=0)=>{if(!dur||!isFinite(dur))return;const e=idx[id];e.pos=seen?0:pos;if(seen||pos/dur>.92)e.seen=1;post('/api/progress/'+id,{pos,dur,seen})};
 
 function badgeRow(it){
@@ -163,7 +164,7 @@ function info(it){
   const player=h('div'),ext=id=>ME.local?h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC'):extMenu(id);
   let onNext=()=>{};
   async function play(id){
-    player.replaceChildren();const e=idx[id];
+    player.replaceChildren();document.onkeydown=null;const e=idx[id];
     if(e.ext_only){player.append(h('p',{class:'ov'},'Image DVD : elle s’ouvre dans le lecteur du PC (VLC conseillé).'),h('div',{class:'row'},ext(id)));return}
     const T=await J('/api/tracks/'+id).catch(()=>({ok:false,ff:true,audio:[],subs:[],dur:0,default:0}));
     const v=h('video',{autoplay:'',playsinline:''}),note=h('p',{class:'err'}),pl=h('div',{class:'pl',tabindex:'0'}),
@@ -180,16 +181,17 @@ function info(it){
     let off=0,mode='direct',force=false,t=0,drag=false,chk=0;
     const abs=()=>off+(v.currentTime||0),total=()=>T.dur||(isFinite(v.duration)?v.duration:0);
     const ui=()=>{if(!drag)seek.value=abs();tm.textContent=`${fmt(abs())} / ${fmt(total())}`;pp.textContent=v.paused?'▶':'⏸'};
-    const canDirect=()=>{if(!T.ok)return true;const a=T.audio[aSel.value];return T.container&&T.vok&&mSel.value==='original'&&(!a||(+aSel.value===T.default&&a.web))};
+    const canDirect=()=>{if(!T.ok)return true;const a=T.audio[aSel.value];return T.container&&T.vok&&mSel.value==='original'&&(!a||(+aSel.value===T.default&&canAudio(a)))};
     const loadSub=async()=>{
       v.querySelectorAll('track').forEach(x=>x.remove());const s=T.subs[sSel.value];if(!s)return;
       const url=s.url+(off?'?t='+off:'');note.textContent='Chargement des sous-titres…';
       const r=await fetch(url);if(!r.ok){note.textContent='Sous-titres indisponibles.';return}note.textContent='';
       v.append(h('track',{kind:'subtitles',label:s.label,src:url,default:''}));v.textTracks[0].mode='showing'};
+    const setMode=m=>{mode=m;v.controls=m==='direct';ctl.hidden=m==='direct';v.onclick=m==='direct'?null:toggle};
     const start=at=>{
       busy.hidden=false;
-      if(canDirect()&&!force){mode='direct';off=0;v.onloadedmetadata=()=>{if(!T.dur&&isFinite(v.duration))seek.max=Math.floor(v.duration);if(at>1)v.currentTime=at};v.src='/stream/'+id}
-      else{mode='trans';off=at;v.onloadedmetadata=null;v.src=`/transcode/${id}?a=${aSel.value||0}&mix=${MOBILE||mSel.value==='stereo'?'stereo':'original'}&t=${at}`}
+      if(canDirect()&&!force){setMode('direct');off=0;v.onloadedmetadata=()=>{if(!T.dur&&isFinite(v.duration))seek.max=Math.floor(v.duration);if(at>1)v.currentTime=at};v.src='/stream/'+id}
+      else{setMode('trans');off=at;v.onloadedmetadata=null;v.src=`/transcode/${id}?a=${aSel.value||0}&mix=${MOBILE||mSel.value==='stereo'?'stereo':'original'}&t=${at}`}
       seek.value=at;loadSub()};
     const seekTo=x=>{x=Math.max(0,Math.min(x,total()||x));if(mode==='direct')v.currentTime=x;else start(x)};
     const toggle=()=>v.paused?v.play():v.pause();
@@ -205,20 +207,24 @@ function info(it){
         else note.textContent='Ce film a un son que ce navigateur ne sait pas lire (AC3/DTS). Installe ffmpeg sur le PC, ou ouvre-le dans VLC.'},3000)};
     v.onerror=()=>{if(mode==='direct'&&!force){force=true;note.textContent='Format non lu par le navigateur : conversion à la volée (ffmpeg requis).';start(abs());return}
       note.textContent='Lecture impossible : installe ffmpeg ou utilise « Ouvrir dans le lecteur du PC ».'};
-    pp.onclick=v.onclick=toggle;fsb.onclick=full;
+    pp.onclick=toggle;fsb.onclick=full;
     vol.oninput=()=>{v.volume=+vol.value;v.muted=false};
     seek.oninput=()=>{drag=true;tm.textContent=`${fmt(+seek.value)} / ${fmt(total())}`};
     seek.onchange=()=>{drag=false;seekTo(+seek.value)};
-    pl.onkeydown=ev=>{const k=ev.key;
-      if(k===' '||k==='k')toggle();else if(k==='ArrowRight')seekTo(abs()+10);else if(k==='ArrowLeft')seekTo(abs()-10);
+    let tgt=null,tmr=0;
+    const nudge=d=>{if(mode==='direct'){v.currentTime=Math.max(0,Math.min(v.currentTime+d,total()||1e9));return}
+      tgt=(tgt??abs())+d;seek.value=tgt;tm.textContent=`${fmt(tgt)} / ${fmt(total())}`;clearTimeout(tmr);tmr=setTimeout(()=>{const x=tgt;tgt=null;seekTo(x)},400)};
+    document.onkeydown=ev=>{const el=ev.target,k=ev.key;
+      if(el.tagName==='SELECT'||el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type!=='range')||(el.tagName==='BUTTON'&&(k===' '||k==='Enter')))return;
+      if(k===' '||k==='k')toggle();else if(k==='ArrowRight')nudge(10);else if(k==='ArrowLeft')nudge(-10);
       else if(k==='ArrowUp')vol.value=v.volume=Math.min(1,v.volume+.1);else if(k==='ArrowDown')vol.value=v.volume=Math.max(0,v.volume-.1);
       else if(k==='f')full();else if(k==='m')v.muted=!v.muted;else return;ev.preventDefault()};
-    pl.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement===pl)screen.orientation?.lock?.('landscape')?.catch(()=>{});else screen.orientation?.unlock?.()});
+    pl.addEventListener('fullscreenchange',()=>{if([pl,v].includes(document.fullscreenElement))screen.orientation?.lock?.('landscape')?.catch(()=>{});else screen.orientation?.unlock?.()});
     aSel.onchange=mSel.onchange=()=>start(abs());sSel.onchange=loadSub;
     const seen=h('button',{class:'btn',onclick:async()=>{e.seen=e.seen?0:1;e.pos=0;await post('/api/seen/'+id,{seen:e.seen});seen.textContent=e.seen?'Marquer non vu':'Marquer vu';render()}},e.seen?'Marquer non vu':'Marquer vu');
     const vsel=e.entry&&e.entry.versions.length>1?h('select',{title:'Version'},...e.entry.versions.map(x=>h('option',{value:x.item_id},x.label))):'';
     if(vsel){vsel.value=id;vsel.onchange=()=>play(+vsel.value)}
-    pl.append(v,h('div',{class:'ctl'},pp,tm,seek,busy,vol,fsb));
+    const ctl=h('div',{class:'ctl'},pp,tm,seek,busy,vol,fsb);pl.append(v,ctl);
     player.append(pl,note,h('div',{class:'row'},vsel,aSel,mSel,sSel),h('div',{class:'row'},ext(id),seen));
     start(e.pos>20?e.pos:0);pl.focus();
   }
@@ -264,7 +270,7 @@ function extMenu(id){
   menu.append(...(MOBILE?[item('VLC','vlc')]:[]),...(/Android/i.test(navigator.userAgent)?[item('MX Player','mx'),item('Autre application…','any')]:[]),item('Copier le lien','copy'),item('Navigateur','web'));
   return h('div',{},h('button',{class:'btn',onclick:()=>{menu.hidden=!menu.hidden}},'Ouvrir dans un lecteur ▾'),menu,msg);
 }
-const closeP=()=>{$('#ov').style.display='none';$('#panel').replaceChildren()};
+const closeP=()=>{document.onkeydown=null;$('#ov').style.display='none';$('#panel').replaceChildren()};
 $('#close').onclick=closeP;$('#ov').onclick=e=>{if(e.target.id==='ov')closeP()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeP()});
 for(const t of['movies','shows'])$('#t-'+t).onclick=()=>{tab=t;badge='';document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.id==='t-'+t));render()};

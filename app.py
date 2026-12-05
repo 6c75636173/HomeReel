@@ -275,7 +275,8 @@ def probe_all():
     if not shutil.which("ffprobe"):
         return
     with db() as c:
-        ids = [r["id"] for r in c.execute("SELECT id FROM items WHERE id NOT IN (SELECT item_id FROM item_probe)")]
+        ids = [r["id"] for r in c.execute("""SELECT id FROM items WHERE id NOT IN
+                                  (SELECT item_id FROM item_probe WHERE data LIKE '%"v": 2%')""")]
     for n, i in enumerate(ids, 1):
         status["msg"] = f"Analyse des pistes {n}/{len(ids)}"
         try:
@@ -529,8 +530,8 @@ def norm_lang(code):
 
 def parse_probe(d):
     """Transforme la sortie JSON de ffprobe en pistes audio / sous-titres exploitables."""
-    r = {"ok": True, "dur": float(d.get("format", {}).get("duration") or 0), "vok": False, "vcopy": False,
-         "audio": [], "subs": []}
+    r = {"v": 2, "ok": True, "dur": float(d.get("format", {}).get("duration") or 0), "vok": False,
+         "vcopy": False, "audio": [], "subs": []}
     na = ns = 0
     vdone = False
     for st in d.get("streams", []):
@@ -544,7 +545,7 @@ def parse_probe(d):
             r["vcopy"] = c == "h264" and st.get("pix_fmt") == "yuv420p"
             r["vok"] = r["vcopy"] or c in ("vp9", "av1")
         elif t == "audio":
-            r["audio"].append({"n": na, "code": code, "default": bool(disp.get("default")), "web": c in WEB_AUDIO,
+            r["audio"].append({"n": na, "code": code, "codec": c, "default": bool(disp.get("default")), "web": c in WEB_AUDIO,
                                "label": f"{lang} · {CODECS.get(c, c.upper())} {CHANS.get(st.get('channels'), '')}".strip() + title})
             na += 1
         elif t == "subtitle":
@@ -566,8 +567,9 @@ def probe(i):
         with db() as c:
             row = c.execute("SELECT * FROM item_probe WHERE item_id=?", (i,)).fetchone()
         fp = shutil.which("ffprobe")
-        if row and row["mtime"] == st.st_mtime and row["size"] == st.st_size:
-            r = json.loads(row["data"])
+        cached = json.loads(row["data"]) if row and row["mtime"] == st.st_mtime and row["size"] == st.st_size else None
+        if cached and (cached.get("v") == 2 or not fp):
+            r = cached
         elif fp:
             try:
                 d = json.loads(subprocess.run([fp, "-v", "error", "-print_format", "json", "-show_streams",

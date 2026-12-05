@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+- Retour du lecteur natif (barre complète, flèches, avance rapide immédiate) chaque fois que le navigateur peut lire le film tel quel
+- HomeReel demande au navigateur s'il sait lire le son AC3 / E-AC3 avant de décider de convertir : sur PC, les films de DVD ne sont plus convertis pour rien
+- Pendant une conversion, les flèches se cumulent (un seul redémarrage) ; les raccourcis fonctionnent sans avoir à cliquer sur le lecteur
+- Les analyses de pistes enregistrées par les versions précédentes sont refaites au besoin
+
 ## 1.5.0
 - Nouveau lecteur : barre de position cliquable sur toute la durée, même pendant une conversion, temps écoulé / total, volume, plein écran avec commandes, raccourcis clavier, indicateur de chargement
 - Une série n'est plus séparée en plusieurs fiches par les années de ses dossiers (la recherche TMDB échouait pour toutes sauf la première) ; les fiches existantes sont regroupées au prochain scan

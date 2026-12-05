@@ -170,7 +170,7 @@ def test_parse_probe(hr):
     r = hr.parse_probe(SAMPLE)
     assert r["vcopy"] and r["vok"] and r["dur"] == 5400.5
     assert [a["code"] for a in r["audio"]] == ["eng", "fre", "ger"]
-    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1")
+    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1") and r["audio"][0]["codec"] == "ac3" and r["v"] == 2
     assert [a["web"] for a in r["audio"]] == [False, False, True]
     assert [s["n"] for s in r["subs"]] == [1, 2]  # le PGS (image) est ignoré mais compte dans la numérotation
 
@@ -318,3 +318,20 @@ def test_old_split_series_are_merged(hr):
     assert len(shows) == 1 and sorted(shows[0]["seasons"]) == ["1", "2", "4"]
     with hr.db() as db:
         assert db.execute("SELECT tmdb_id FROM meta WHERE key='tv:initial d:'").fetchone()["tmdb_id"] == 5
+
+
+def test_old_probe_rows_are_refreshed(hr, monkeypatch):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    st = hr.os.stat(hr.path_of(mid))
+    old = {"ok": True, "dur": 1, "vok": True, "vcopy": True, "subs": [],
+           "audio": [{"n": 0, "code": "fre", "default": True, "web": False, "label": "x"}]}
+    with hr.db() as db:
+        db.execute("INSERT OR REPLACE INTO item_probe VALUES(?,?,?,?)", (mid, st.st_mtime, st.st_size, json.dumps(old)))
+    hr.PROBE.clear()
+    monkeypatch.setattr(hr.shutil, "which", lambda name: None)
+    assert "codec" not in hr.probe(mid)["audio"][0]  # pas de ffprobe : on garde l'ancien résultat
+    hr.PROBE.clear()
+    monkeypatch.setattr(hr.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(hr.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=json.dumps(SAMPLE)))
+    assert hr.probe(mid)["audio"][0]["codec"] == "ac3"
