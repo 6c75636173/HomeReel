@@ -231,3 +231,11 @@ def test_reset_pin(hr):
     assert c.post("/api/login", json={"id": pid, "pin": ""}).status_code == 403
     assert hr.reset_pin("Lucas") == 1 and hr.reset_pin("Inconnu") == 0
     assert c.post("/api/login", json={"id": pid}).status_code == 200
+
+
+def test_diagnostic_flags_two_files_on_the_same_card(hr):
+    c = login(hr)
+    with hr.db() as db:
+        db.execute("UPDATE meta SET tmdb_id=42 WHERE key LIKE 'movie:inception%' OR key LIKE 'movie:gladiator%'")
+    d = c.get("/api/diagnostic").get_json()
+    assert len(d["same_card"]) == 1 and len(d["same_card"][0]["files"]) >= 2

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+- Le nom du fichier est affiché sous le titre dans la fiche d'un film
+- Diagnostic : repère les fichiers différents qui ont reçu la même fiche TMDB (cas typique d'une mauvaise reconnaissance) et propose de les corriger
+
 ## 1.3.1
 - Le champ du code de profil n'impose plus le clavier numérique sur téléphone (un code avec des lettres ne pouvait plus être saisi)
 - Commande `python app.py reset-pin NomDuProfil` pour supprimer un code oublié

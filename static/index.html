@@ -120,7 +120,7 @@ function openCard(it,card,autoId){
 const save=(id,pos,dur,seen=0)=>{if(!dur||!isFinite(dur))return;const e=idx[id];e.pos=seen?0:pos;if(seen||pos/dur>.92)e.seen=1;post('/api/progress/'+id,{pos,dur,seen})};
 
 function info(it){
-  const box=h('div',{id:'info'},h('h2',{},it.title),h('div',{class:'yr'},[it.year,it.genres,it.vote?'★ '+it.vote.toFixed(1):''].filter(Boolean).join(' · ')),h('p',{class:'ov'},it.overview||'Pas de résumé.'));
+  const box=h('div',{id:'info'},h('h2',{},it.title),h('div',{class:'yr'},[it.year,it.genres,it.vote?'★ '+it.vote.toFixed(1):''].filter(Boolean).join(' · ')),it.label?h('div',{class:'dg'},it.label):'',h('p',{class:'ov'},it.overview||'Pas de résumé.'));
   const player=h('div'),ext=id=>ME.local?h('button',{class:'btn',onclick:()=>post('/api/open/'+id)},'Ouvrir dans le lecteur du PC'):extMenu(id);
   let onNext=()=>{};
   async function play(id){
@@ -247,6 +247,7 @@ async function openDiag(){
     ...sec('Erreurs de scan',R.errors.map(e=>row(`${e.path} : ${e.error}`)),R.errors.length),
     ...sec('Formats ignorés (.vob, .rmvb…)',R.skipped.map(row),R.skipped.length),
     ...sec('Même film en plusieurs fichiers (regroupés en versions)',d.duplicates.map(x=>row(`${x.title} : ${x.paths.join(' | ')}`)),d.duplicates.length),
+    ...sec('Fichiers différents sur la même fiche TMDB (souvent une mauvaise reconnaissance)',d.same_card.map(g=>h('div',{class:'dg'},g.title,...g.files.map(f=>h('div',{class:'dg'},f.path+' ',h('button',{class:'btn',onclick:()=>openByKey(f.key)},'Corriger'))))),d.same_card.length),
     ...sec('Non reconnus sur TMDB',un,d.unmatched.length)));
   $('#ov').style.display='flex';
 }

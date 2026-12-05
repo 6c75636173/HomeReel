@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.3.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.3.2** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Fonctionnalités
 
@@ -95,7 +95,7 @@ Chaque profil a aussi une **langue audio préférée** (liste « Audio » en hau
 
 ## Diagnostic
 
-Le bouton **Diagnostic** (en haut) montre ce que le dernier scan a trouvé : les fichiers qui ont posé problème, les formats ignorés (`.vob` isolés, `.rmvb`, `.asf`), les films présents en plusieurs fichiers (regroupés comme « versions » dans la fiche) et les titres non reconnus sur TMDB. Pour ces derniers, « C'est un film » ou « C'est une série » corrige le classement, et « Fiche » ouvre la fiche pour choisir la bonne jaquette.
+Le bouton **Diagnostic** (en haut) montre ce que le dernier scan a trouvé : les fichiers qui ont posé problème, les formats ignorés (`.vob` isolés, `.rmvb`, `.asf`), les films présents en plusieurs fichiers (regroupés comme « versions » dans la fiche), les fichiers différents qui affichent la même fiche TMDB (souvent une mauvaise reconnaissance) et les titres non reconnus sur TMDB. Pour ces derniers, « C'est un film » ou « C'est une série » corrige le classement, et « Fiche » ouvre la fiche pour choisir la bonne jaquette.
 
 ## Rangement conseillé
 
@@ -120,6 +120,7 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 | Windows bloque `HomeReel.bat` | Dans PowerShell, dans le dossier du projet : `Get-ChildItem -Recurse \| Unblock-File`, ou lance `python app.py` |
 | Aucune jaquette | Vérifie la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifie aussi que `cache/` se remplit |
 | Un film du disque n'apparaît pas | Ouvre « Diagnostic » : erreurs de scan, formats ignorés. Regarde aussi l'onglet Séries (un film peut y être classé par erreur) et clique sur « Actualiser » après un ajout |
+| Un film affiche l'affiche d'un autre | TMDB a pris le mauvais résultat (fréquent avec des titres comme « Episode VII »). Ouvre « Diagnostic », section « même fiche TMDB », puis « Corriger » ou « Ce n'est pas le bon ? » dans la fiche. Le nom du fichier est affiché sous le titre |
 | Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
 | Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |

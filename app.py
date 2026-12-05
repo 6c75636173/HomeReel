@@ -713,7 +713,14 @@ def diagnostic():
         if f["kind"] == "movie":
             groups.setdefault(f["key"], []).append(f)
     dups = [{"key": k, "title": v[0]["title"], "paths": [x["path"] for x in v]} for k, v in groups.items() if len(v) > 1]
-    return jsonify(report=REPORT, total=len(files), duplicates=dups, unmatched=[f for f in files if not f["matched"]])
+    cards = {}
+    for f in files:
+        if f["tmdb_id"] is not None:
+            cards.setdefault((f["kind"], f["tmdb_id"]), []).append(f)
+    same_card = [{"title": v[0]["title"], "files": [{"key": x["key"], "path": x["path"]} for x in v]}
+                 for v in cards.values() if len({x["key"] for x in v}) > 1]
+    return jsonify(report=REPORT, total=len(files), duplicates=dups, same_card=same_card,
+                   unmatched=[f for f in files if not f["matched"]])
 
 
 @app.post("/api/override")
