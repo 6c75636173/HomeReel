@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+- Affiches chargées au fil du défilement et en version légère (miniatures de 300 px mises en cache) : page plus rapide, surtout sur téléphone
+- Versions préparées : un film converti est préparé en arrière-plan puis lu comme un fichier normal (barre complète, avance rapide), avec limite d'espace
+- Sauvegarde quotidienne de la base dans `backups/`
+- Code découpé en modules (`homereel/`) ; `python app.py` reste la commande de lancement
+- README en anglais (`README.en.md`)
+- Les tests utilisent un vrai ffmpeg quand il est disponible
+
 ## 1.5.1
 - Retour du lecteur natif (barre complète, flèches, avance rapide immédiate) chaque fois que le navigateur peut lire le film tel quel
 - HomeReel demande au navigateur s'il sait lire le son AC3 / E-AC3 avant de décider de convertir : sur PC, les films de DVD ne sont plus convertis pour rien

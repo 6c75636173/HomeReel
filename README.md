@@ -2,7 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.5.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
+Version actuelle : **1.6.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
 
 ## Fonctionnalités
 
@@ -13,6 +13,9 @@ Version actuelle : **1.5.1** (voir [`CHANGELOG.md`](CHANGELOG.md)).
 - Reprise de lecture, « vu / non vu », rangée « Continuer », épisode suivant automatique
 - Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
 - Lecteur intégré : choix de la langue audio, mixage stéréo, sous-titres externes (`.srt`) et intégrés aux `.mkv`
+- Affiches chargées au fil du défilement, en version légère : la page s'ouvre vite, même sur téléphone
+- Versions préparées : un film qui demande une conversion est gardé en version complète pour les lectures suivantes
+- Sauvegarde quotidienne de la base (badges, profils, progression)
 - Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans ta langue, et un badge « VF » signale les films qui l'ont
 - Page « Diagnostic » : erreurs de scan, films non reconnus, doublons et formats ignorés, avec correction film / série
 - Recherche qui comprend les accents, la ponctuation, le titre original, le nom du fichier et la saga : « star wars » trouve tout l'univers
@@ -57,6 +60,9 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 | `open_browser` | Ouvre le navigateur au lancement |
 | `vlc_path` | Chemin de VLC pour « Ouvrir dans le lecteur du PC » (sinon lecteur par défaut) |
 | `host` | `127.0.0.1` : ce PC seulement. `0.0.0.0` : tout le réseau local |
+| `prepare` | `true` : prépare une version complète des films convertis (voir plus bas). `false` pour désactiver |
+| `prepared_max_gb` | Espace maximum des versions préparées, en Go (40 par défaut) |
+| `backups_keep` | Nombre de sauvegardes de la base à conserver (5 par défaut) |
 
 ## Accès depuis un téléphone ou une TV
 
@@ -79,6 +85,16 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 ## Lecteur : commandes
 
 Quand le navigateur sait lire le film tel quel (le cas courant, y compris le son AC3 sur la plupart des navigateurs de PC, que HomeReel demande au navigateur), c'est le **lecteur natif** : barre complète, avance rapide, tout est instantané. Quand une conversion est nécessaire (son DTS, téléphone…), HomeReel affiche ses propres commandes : barre de position cliquable sur toute la durée, lecture / pause, volume, plein écran. Raccourcis, tant que le lecteur est ouvert : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes (plusieurs appuis de suite = un seul redémarrage de la conversion), **↑ ↓** volume, **F** plein écran, **M** muet.
+
+## Versions préparées
+
+Un film qui demande une conversion (son DTS, téléphone…) démarre en direct, mais sa barre n'est complète qu'au fur et à mesure. Après 15 secondes de lecture, HomeReel prépare **en arrière-plan une version complète** : image recopiée, son converti en AAC, rangée dans `cache/prepared/`. Une progression s'affiche dans les commandes (`⚙ 37 %`), puis un bouton **⚡** permet de passer tout de suite à cette version. Aux lectures suivantes, le film démarre directement dans le lecteur natif, avec la barre complète et l'avance rapide.
+
+- Une seule préparation à la fois, sans gêner la lecture en cours.
+- La version dépend de la piste audio et du mixage choisis (une version par choix).
+- L'espace est limité par `prepared_max_gb` : les versions les moins récemment lues sont supprimées en premier. Compte à peu près la taille du film d'origine pour chacune.
+- Les versions des films retirés du disque sont supprimées au scan suivant. Tu peux aussi vider `cache/prepared/` à la main.
+- Nécessite ffmpeg. `"prepare": false` dans `config.json` désactive la fonction.
 
 ## Profils
 
@@ -144,6 +160,7 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 | Aucune jaquette | Vérifie la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifie aussi que `cache/` se remplit |
 | Un film du disque n'apparaît pas | Ouvre « Diagnostic » : erreurs de scan, formats ignorés. Regarde aussi l'onglet Séries (un film peut y être classé par erreur) et clique sur « Actualiser » après un ajout |
 | Un film affiche l'affiche d'un autre | TMDB a pris le mauvais résultat (fréquent avec des titres comme « Episode VII »). Ouvre « Diagnostic », section « même fiche TMDB », puis « Corriger » ou « Ce n'est pas le bon ? » dans la fiche. Le nom du fichier est affiché sous le titre |
+| J'ai perdu mes badges ou ma progression | Arrête HomeReel, puis copie un fichier de `backups/` (le plus récent) à la place de `homereel.db` |
 | Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
 | Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
@@ -157,7 +174,7 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 ## Limites connues
 
 - Les sagas TMDB ne couvrent pas tout un univers : c'est le rôle des badges personnels
-- Les films en AC3 ou DTS sont reconvertis à chaque lecture sur téléphone (aucune version optimisée n'est gardée)
+- Un film converti démarre en direct la première fois : la version complète n'est prête qu'après la préparation
 - Sous-titres intégrés : seuls les formats texte sont gérés (pas les sous-titres image des DVD et Blu-ray, de type PGS)
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
@@ -165,14 +182,31 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 
 `config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression) et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB.
 
+## Sauvegardes
+
+Une fois par jour, HomeReel copie `homereel.db` (bibliothèque, badges, profils, progression, corrections de jaquettes) dans `backups/` et garde les 5 dernières (`backups_keep`). Pour restaurer : arrête HomeReel, copie une sauvegarde à la place de `homereel.db`, relance.
+
 ## Développement
+
+| Fichier | Rôle |
+|---|---|
+| `app.py` | Point d'entrée (`python app.py`) |
+| `homereel/core.py` | Configuration, base de données, objets partagés |
+| `homereel/scan.py` | Scan des dossiers, classement film / série, diagnostic |
+| `homereel/tmdbapi.py` | Fiches, jaquettes et épisodes TMDB |
+| `homereel/profiles.py` | Profils, codes, sessions, liens temporaires |
+| `homereel/library.py` | Bibliothèque, affiches, badges, progression |
+| `homereel/media.py` | Pistes, sous-titres, conversion, versions préparées |
+| `homereel/backup.py` | Sauvegarde quotidienne |
+| `static/index.html` | Interface (une seule page) |
+| `tests/` | Tests automatiques |
 
 ```
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Les tests couvrent le scan (films, séries, doublons, fichiers qui plantent), les profils et les codes, la progression par profil, les liens temporaires, les sous-titres, la lecture des pistes et le choix de la langue. Ils tournent aussi automatiquement sur GitHub à chaque envoi (onglet Actions). Pour utiliser un autre dossier de données (config, base, cache), définir la variable d'environnement `HOMEREEL_HOME`.
+Les tests couvrent le scan, les profils, la progression, les liens temporaires, les sous-titres, les pistes, les badges, les sauvegardes et les versions préparées. Ceux qui utilisent de vrais fichiers vidéo demandent ffmpeg et ffprobe, et sont ignorés s'ils sont absents. Ils tournent aussi sur GitHub à chaque envoi (onglet Actions). Pour utiliser un autre dossier de données (config, base, cache), définir la variable d'environnement `HOMEREEL_HOME`.
 
 ## Crédits
 

@@ -1,6 +1,11 @@
 import importlib
+import io
 import json
+import os
+import shutil
+import subprocess
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -30,6 +35,29 @@ SAMPLE = {"format": {"duration": "5400.5"}, "streams": [
 ]}
 
 
+class Facade:
+    """Regroupe les modules de HomeReel : les tests lisent hr.nom sans savoir dans quel fichier il vit."""
+
+    def __init__(self, mods):
+        object.__setattr__(self, "_mods", mods)
+
+    def __getattr__(self, name):
+        for m in self._mods:
+            if hasattr(m, name):
+                return getattr(m, name)
+        raise AttributeError(name)
+
+    def module_of(self, name):
+        return next(m for m in self._mods if name in vars(m))
+
+    def __setattr__(self, name, value):
+        for m in self._mods:
+            if name in vars(m):
+                setattr(m, name, value)
+                return
+        object.__setattr__(self, name, value)
+
+
 @pytest.fixture
 def hr(tmp_path, monkeypatch):
     media = tmp_path / "media"
@@ -42,12 +70,14 @@ def hr(tmp_path, monkeypatch):
     home.mkdir()
     (home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)]}))
     monkeypatch.setenv("HOMEREEL_HOME", str(home))
-    sys.modules.pop("app", None)
-    mod = importlib.import_module("app")
-    mod.init()
-    mod.scan_files()
-    mod.MEDIA = media
-    return mod
+    for name in [n for n in sys.modules if n == "homereel" or n.startswith("homereel.")]:
+        del sys.modules[name]
+    mods = [importlib.import_module(f"homereel.{n}") for n in ("core", "tmdbapi", "scan", "profiles", "library", "media", "backup")]
+    fac = Facade(mods)
+    fac.init()
+    fac.scan_files()
+    fac.MEDIA = media
+    return fac
 
 
 def login(hr, name="Lucas", pin=""):
@@ -211,7 +241,7 @@ def test_diagnostic_and_override(hr, monkeypatch):
     assert d["total"] == 7 and any(x["title"] == "Inception" for x in d["duplicates"])
     assert len(d["unmatched"]) == d["total"]  # pas de clé TMDB : rien n'est apparié
     path = next(f["path"] for f in d["unmatched"] if "Mission Impossible" in f["path"])
-    monkeypatch.setattr(hr.threading, "Thread", lambda *a, **k: types.SimpleNamespace(start=lambda: None))
+    monkeypatch.setattr(threading, "Thread", lambda *a, **k: types.SimpleNamespace(start=lambda: None))
     assert c.post("/api/override", json={"path": path, "kind": "tv"}).status_code == 200
     hr.scan_files()
     assert any(s["title"].startswith("Mission Impossible") for s in c.get("/api/library").get_json()["shows"])
@@ -258,8 +288,8 @@ def test_badges_add_and_remove(hr):
 def _fake_tmdb(hr, monkeypatch):
     details = {"title": "Rogue One", "original_title": "Rogue One: A Star Wars Story", "overview": "x", "genres": [],
                "release_date": "2016-12-14", "belongs_to_collection": {"name": "Star Wars Anthology"}}
-    monkeypatch.setattr(hr, "tmdb", lambda path, **p: details)
-    monkeypatch.setattr(hr, "grab", lambda *a, **k: "")
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: details)
+    monkeypatch.setattr(hr.module_of("grab"), "grab", lambda *a, **k: "")
 
 
 def test_tmdb_details_fill_original_title_and_saga(hr, monkeypatch):
@@ -323,15 +353,120 @@ def test_old_split_series_are_merged(hr):
 def test_old_probe_rows_are_refreshed(hr, monkeypatch):
     c = login(hr)
     mid = movie(c, "Gladiator")["item_id"]
-    st = hr.os.stat(hr.path_of(mid))
+    st = os.stat(hr.path_of(mid))
     old = {"ok": True, "dur": 1, "vok": True, "vcopy": True, "subs": [],
            "audio": [{"n": 0, "code": "fre", "default": True, "web": False, "label": "x"}]}
     with hr.db() as db:
         db.execute("INSERT OR REPLACE INTO item_probe VALUES(?,?,?,?)", (mid, st.st_mtime, st.st_size, json.dumps(old)))
     hr.PROBE.clear()
-    monkeypatch.setattr(hr.shutil, "which", lambda name: None)
+    monkeypatch.setattr(shutil, "which", lambda name: None)
     assert "codec" not in hr.probe(mid)["audio"][0]  # pas de ffprobe : on garde l'ancien résultat
     hr.PROBE.clear()
-    monkeypatch.setattr(hr.shutil, "which", lambda name: "/usr/bin/" + name)
-    monkeypatch.setattr(hr.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=json.dumps(SAMPLE)))
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=json.dumps(SAMPLE)))
     assert hr.probe(mid)["audio"][0]["codec"] == "ac3"
+
+
+needs_ffmpeg = pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="ffmpeg absent")
+
+
+def make_video(path):
+    """Film de 3 secondes : image H.264, deux pistes AC3 (anglais puis français)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=3:size=320x180:rate=15",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-f", "lavfi", "-i", "sine=frequency=880:duration=3",
+                    "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "ac3",
+                    "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=fra", str(path)], check=True)
+
+
+def real_film(hr):
+    c = login(hr)
+    make_video(hr.MEDIA / "Films/Gladiator (2000).mkv")
+    return c, movie(c, "Gladiator")["item_id"]
+
+
+@needs_ffmpeg
+def test_probe_reads_a_real_file(hr):
+    c, mid = real_film(hr)
+    r = hr.probe(mid)
+    assert r["ok"] and r["vcopy"] and [a["code"] for a in r["audio"]] == ["eng", "fre"]
+    assert r["audio"][0]["codec"] == "ac3" and 2.5 < r["dur"] < 3.5
+
+
+@needs_ffmpeg
+def test_live_conversion_returns_an_mp4_stream(hr):
+    c, mid = real_film(hr)
+    r = c.get(f"/transcode/{mid}?a=1&mix=stereo&t=1")
+    assert r.status_code == 200 and b"ftyp" in r.data[:32] and len(r.data) > 2000
+
+
+@needs_ffmpeg
+def test_prepared_version_is_a_seekable_file(hr):
+    c, mid = real_film(hr)
+    hr.run_prepare(mid, 1, "stereo")
+    f = hr.prep_path(mid, 1, "stereo")
+    assert f.exists() and (mid, 1, "stereo") not in hr.JOBS
+    out = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", str(f)],
+                                    capture_output=True, text=True).stdout)
+    audio = [s for s in out["streams"] if s["codec_type"] == "audio"]
+    assert len(audio) == 1 and audio[0]["codec_name"] == "aac" and audio[0]["channels"] == 2
+    r = c.get(f"/prepared/{mid}?a=1&mix=stereo", headers={"Range": "bytes=0-99"})
+    assert r.status_code == 206 and len(r.data) == 100
+    assert {"a": 1, "mix": "stereo"} in c.get(f"/api/tracks/{mid}").get_json()["prepared"]
+
+
+@needs_ffmpeg
+def test_prepare_endpoint_works_in_the_background(hr):
+    c, mid = real_film(hr)
+    url = f"/api/prepare/{mid}?a=0&mix=original"
+    assert c.post(url).get_json()["state"] == "running"
+    state = ""
+    for _ in range(150):
+        state = c.get(url).get_json()["state"]
+        if state == "ready":
+            break
+        time.sleep(0.2)
+    assert state == "ready" and c.post(url).get_json()["state"] == "ready"
+    assert c.post(f"/api/prepare/{mid}?a=0&mix=bizarre").status_code == 400
+
+
+def test_prepared_cache_is_pruned_oldest_first(hr):
+    hr.PREP.mkdir(parents=True, exist_ok=True)
+    for n, age in enumerate((300, 200, 100), 1):
+        f = hr.PREP / f"{n}_a0_original.mp4"
+        f.write_bytes(b"x" * 1000)
+        os.utime(f, (time.time() - age,) * 2)
+    hr.CFG["prepared_max_gb"] = 2500 / 2**30
+    assert hr.prune_prepared(5000) is False
+    assert hr.prune_prepared(1000) is True
+    assert [f.name for f in hr.PREP.glob("*.mp4")] == ["3_a0_original.mp4"]
+
+
+def test_prepared_files_of_deleted_films_are_purged(hr):
+    hr.PREP.mkdir(parents=True, exist_ok=True)
+    (hr.PREP / "1_a0_original.mp4").write_bytes(b"x")
+    (hr.PREP / "9999_a0_original.mp4").write_bytes(b"x")
+    hr.purge_prepared()
+    assert [f.name for f in hr.PREP.glob("*.mp4")] == ["1_a0_original.mp4"]
+
+
+def test_poster_thumbnails_are_smaller(hr):
+    from PIL import Image
+    c = login(hr)
+    Image.new("RGB", (500, 750), (200, 30, 30)).save(hr.CACHE / "movie_1.jpg")
+    full, small = c.get("/poster/movie_1.jpg"), c.get("/poster/movie_1.jpg?w=300")
+    assert Image.open(io.BytesIO(small.data)).width == 300 and len(small.data) < len(full.data)
+    assert "max-age" in small.headers["Cache-Control"]
+    assert c.get("/poster/inconnu.jpg").status_code == 404
+
+
+def test_daily_backup_keeps_the_latest(hr):
+    import sqlite3
+    hr.CFG["backups_keep"] = 3
+    for day in ("20260101", "20260102", "20260103", "20260104"):
+        assert hr.backup_db(day)
+    assert hr.backup_db("20260104") is None  # déjà fait ce jour-là
+    saved = sorted((hr.BASE / "backups").glob("*.db"))
+    assert [p.name for p in saved] == ["homereel-20260102.db", "homereel-20260103.db", "homereel-20260104.db"]
+    with sqlite3.connect(saved[-1]) as db:
+        assert db.execute("SELECT COUNT(*) FROM items").fetchone()[0] > 0

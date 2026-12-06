@@ -4,5 +4,8 @@
   "port": 5000,
   "open_browser": true,
   "vlc_path": "",
-  "host": "127.0.0.1"
+  "host": "127.0.0.1",
+  "prepare": true,
+  "prepared_max_gb": 40,
+  "backups_keep": 5
 }
