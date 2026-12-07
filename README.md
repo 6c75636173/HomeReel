@@ -4,6 +4,7 @@ Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et 
 
 Version actuelle : **1.6.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
 
+
 ## Fonctionnalités
 
 - Scan automatique de tes dossiers vidéo : reconnaissance du titre, de l'année, de la saison et de l'épisode
