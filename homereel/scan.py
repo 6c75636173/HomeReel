@@ -12,7 +12,7 @@ from guessit import guessit
 
 from .core import CFG, app, db, first, status
 from .tmdbapi import apply_tmdb, backfill_meta, fetch_episodes, fetch_meta
-from .media import probe, purge_prepared
+from .media import probe
 
 
 EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".webm", ".wmv", ".iso", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts",
@@ -124,7 +124,6 @@ def scan_files():
         c.execute("DELETE FROM badge_items WHERE key NOT IN (SELECT key FROM meta)")
         c.execute("DELETE FROM badges WHERE id NOT IN (SELECT badge_id FROM badge_items)")
     REPORT.update(at=time.strftime("%Y-%m-%d %H:%M:%S"), found=len(found), errors=errors, skipped=skipped[:200], missing=gone)
-    purge_prepared()
 
 
 def probe_all():

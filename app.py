@@ -1,12 +1,12 @@
 """Point d'entrée : python app.py"""
+import shutil
 import sys
 import threading
 import webbrowser
 
 from homereel import library, media, profiles, scan, tmdbapi  # noqa: F401  (chaque module enregistre ses routes)
 from homereel.backup import backup_loop
-from homereel.core import CFG, app, init
-from homereel.media import clean_parts
+from homereel.core import CACHE, CFG, app, init
 from homereel.profiles import reset_pin
 from homereel.scan import run_scan
 
@@ -19,7 +19,7 @@ def main():
     host, port = CFG.get("host", "127.0.0.1"), CFG.get("port", 5000)
     if host != "127.0.0.1":
         print("HomeReel est ouvert au réseau local : donne un code à tes profils.")
-    clean_parts()
+    shutil.rmtree(CACHE / "prepared", ignore_errors=True)  # reliquat de la 1.6.0 : libère l'espace
     threading.Thread(target=backup_loop, daemon=True).start()
     threading.Thread(target=run_scan, daemon=True).start()
     if CFG.get("open_browser", True):

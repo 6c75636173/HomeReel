@@ -9,6 +9,7 @@ library.db
 *.db-journal
 cache/
 backups/
+node_modules/
 
 # Build
 build/

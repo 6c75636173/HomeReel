@@ -5,7 +5,6 @@ import re
 import shutil
 import subprocess
 import sys
-import threading
 from pathlib import Path
 
 from flask import Response, abort, jsonify, request, send_file
@@ -142,8 +141,7 @@ def tracks(i):
                    default=next((x["n"] for x in a if x["default"]), 0),
                    container=p.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm", ".mkv"),
                    want_audio=want_audio, want_sub=want_sub, missing=bool(a) and want_audio is None,
-                   lang_name=LANGS.get(lang, lang).lower(),
-                   prepared=prepared_list(i), prep_on=bool(CFG.get("prepare", True)))
+                   lang_name=LANGS.get(lang, lang).lower())
 
 
 @app.get("/transcode/<int:i>")
@@ -217,124 +215,3 @@ def open_external(i):
         subprocess.Popen(["xdg-open", p])
     return jsonify(ok=True)
 
-
-# ---------- Versions préparées : un film converti une seule fois, ensuite lu comme un fichier normal ----------
-PREP = CACHE / "prepared"
-JOBS = {}  # (film, piste, mixage) -> {"state": "running" | "error", "pct": 0-99}
-JOB_LOCK = threading.Lock()
-
-
-def prep_path(i, a, mix):
-    return PREP / f"{i}_a{a}_{mix}.mp4"
-
-
-def prepared_list(i):
-    found = (re.fullmatch(rf"{i}_a(\d+)_(original|stereo)\.mp4", f.name) for f in PREP.glob(f"{i}_a*_*.mp4"))
-    return [{"a": int(x[1]), "mix": x[2]} for x in found if x]
-
-
-def prune_prepared(need):
-    """Fait de la place pour `need` octets en supprimant les versions les moins récemment lues."""
-    cap = float(CFG.get("prepared_max_gb", 40)) * 2**30
-    if need > cap:
-        return False
-    files = sorted(PREP.glob("*.mp4"), key=lambda f: f.stat().st_mtime)
-    total = sum(f.stat().st_size for f in files)
-    while files and total + need > cap:
-        f = files.pop(0)
-        total -= f.stat().st_size
-        f.unlink()
-    return True
-
-
-def purge_prepared():
-    with db() as c:
-        ids = {r["id"] for r in c.execute("SELECT id FROM items")}
-    for f in PREP.glob("*.mp4"):
-        m = re.match(r"(\d+)_a", f.name)
-        if m and int(m[1]) not in ids:
-            f.unlink(missing_ok=True)
-
-
-def clean_parts():
-    for f in PREP.glob("*.part"):
-        f.unlink(missing_ok=True)
-
-
-def run_prepare(i, a, mix):
-    key = (i, a, mix)
-    job = JOBS.setdefault(key, {"state": "running", "pct": 0})
-    ff, r = shutil.which("ffmpeg"), probe(i)
-    dest = prep_path(i, a, mix)
-    part = dest.with_suffix(".part")
-    PREP.mkdir(parents=True, exist_ok=True)
-    cmd = [ff, "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-nostats", "-i", path_of(i),
-           "-map", "0:v:0", "-map", f"0:a:{a}?"]
-    cmd += ["-c:v", "copy"] if r["vcopy"] else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
-    cmd += ["-c:a", "aac", "-b:a", "192k"] + (["-ac", "2"] if mix == "stereo" else [])
-    cmd += ["-movflags", "+faststart", "-f", "mp4", str(part)]
-    try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
-        for line in proc.stdout:
-            if line.startswith("out_time_us=") and r["dur"]:
-                try:
-                    job["pct"] = min(99, int(100 * int(line.split("=")[1]) / 1e6 / r["dur"]))
-                except ValueError:
-                    pass
-        proc.wait()
-        if proc.returncode == 0:
-            os.replace(part, dest)
-            JOBS.pop(key, None)
-            return
-    except OSError:
-        pass
-    part.unlink(missing_ok=True)
-    JOBS[key] = {"state": "error", "pct": 0}
-
-
-def _prep_args():
-    a, mix = request.args.get("a", 0, int), request.args.get("mix", "original")
-    if mix not in ("original", "stereo") or not 0 <= a < 32:
-        abort(400)
-    return a, mix
-
-
-@app.post("/api/prepare/<int:i>")
-def prepare(i):
-    a, mix = _prep_args()
-    key = (i, a, mix)
-    if not shutil.which("ffmpeg") or not CFG.get("prepare", True):
-        return jsonify(state="off")
-    if prep_path(i, a, mix).exists():
-        return jsonify(state="ready")
-    with JOB_LOCK:
-        job = JOBS.get(key)
-        if job and job["state"] == "running":
-            return jsonify(job)
-        if any(j["state"] == "running" for j in JOBS.values()):
-            return jsonify(state="busy")
-        src = Path(path_of(i))
-        if not src.is_file() or not prune_prepared(src.stat().st_size):
-            return jsonify(state="toobig")
-        job = JOBS[key] = {"state": "running", "pct": 0}
-        started = dict(job)
-    threading.Thread(target=run_prepare, args=key, daemon=True).start()
-    return jsonify(started)
-
-
-@app.get("/api/prepare/<int:i>")
-def prepare_status(i):
-    a, mix = _prep_args()
-    if prep_path(i, a, mix).exists():
-        return jsonify(state="ready")
-    return jsonify(JOBS.get((i, a, mix)) or {"state": "none"})
-
-
-@app.get("/prepared/<int:i>")
-def prepared(i):
-    a, mix = _prep_args()
-    f = prep_path(i, a, mix)
-    if not f.exists():
-        abort(404)
-    os.utime(f)  # sert de « dernière lecture » pour le ménage
-    return send_file(f, mimetype="video/mp4", conditional=True)

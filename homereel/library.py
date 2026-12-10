@@ -17,6 +17,11 @@ def index():
     return send_from_directory(STATIC, "index.html")
 
 
+@app.get("/static/<path:name>")
+def assets(name):
+    return send_from_directory(STATIC, name, max_age=0)
+
+
 @app.get("/poster/<name>")
 def poster(name):
     f = CACHE / Path(name).name

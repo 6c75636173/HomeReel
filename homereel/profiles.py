@@ -28,7 +28,7 @@ app.permanent_session_lifetime = timedelta(days=30)
 fails = {}
 
 
-PUBLIC = {"index", "static", "profiles_list", "login", "logout", "me"}
+PUBLIC = {"index", "static", "profiles_list", "login", "logout", "me", "assets"}
 
 
 def hash_pin(pin, salt=None):
