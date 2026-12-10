@@ -1,0 +1,40 @@
+"""Lance HomeReel sur un port libre avec une petite bibliothèque factice (pour les tests de l'interface)."""
+import json
+import os
+import socket
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+tmp = Path(tempfile.mkdtemp())
+media, home = tmp / "media", tmp / "home"
+home.mkdir()
+for rel in ["Films/Gladiator (2000).mkv", "Films/Inception (2010).mkv", "Films/Star Wars Episode IV (1977).mkv",
+            "Films/Star Wars Episode V (1980).mkv", "Films/Rogue One - A Star Wars Story.mkv",
+            "Series/South Park/Saison 01/South.Park.S01E01.mkv", "Series/South Park/Saison 01/South.Park.S01E02.mkv"]:
+    f = media / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(b"x" * 100)
+(home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)]}))
+os.environ["HOMEREEL_HOME"] = str(home)
+
+from homereel import core, library, media as _media, profiles, scan, tmdbapi  # noqa: E402,F401
+from PIL import Image  # noqa: E402
+
+core.init()
+scan.scan_files()
+Image.new("RGB", (500, 750), (150, 40, 60)).save(core.CACHE / "movie_1.jpg")
+Image.new("RGB", (780, 439), (40, 60, 150)).save(core.CACHE / "movie_1_bg.jpg")
+with core.db() as c:
+    c.execute("""UPDATE meta SET title='Gladiator', poster='movie_1.jpg', backdrop='movie_1_bg.jpg', overview='Un général trahi.',
+                 genres='Action, Drame', vote=8.1, tmdb_id=1, orig='Gladiator', collection='' WHERE key LIKE 'movie:gladiator%'""")
+    c.execute("UPDATE meta SET collection='Star Wars Collection' WHERE key LIKE 'movie:star wars%'")
+
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+print(f"READY http://127.0.0.1:{port}", flush=True)
+core.app.run(host="127.0.0.1", port=port, threaded=True, use_reloader=False)

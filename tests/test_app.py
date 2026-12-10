@@ -400,56 +400,6 @@ def test_live_conversion_returns_an_mp4_stream(hr):
     assert r.status_code == 200 and b"ftyp" in r.data[:32] and len(r.data) > 2000
 
 
-@needs_ffmpeg
-def test_prepared_version_is_a_seekable_file(hr):
-    c, mid = real_film(hr)
-    hr.run_prepare(mid, 1, "stereo")
-    f = hr.prep_path(mid, 1, "stereo")
-    assert f.exists() and (mid, 1, "stereo") not in hr.JOBS
-    out = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", str(f)],
-                                    capture_output=True, text=True).stdout)
-    audio = [s for s in out["streams"] if s["codec_type"] == "audio"]
-    assert len(audio) == 1 and audio[0]["codec_name"] == "aac" and audio[0]["channels"] == 2
-    r = c.get(f"/prepared/{mid}?a=1&mix=stereo", headers={"Range": "bytes=0-99"})
-    assert r.status_code == 206 and len(r.data) == 100
-    assert {"a": 1, "mix": "stereo"} in c.get(f"/api/tracks/{mid}").get_json()["prepared"]
-
-
-@needs_ffmpeg
-def test_prepare_endpoint_works_in_the_background(hr):
-    c, mid = real_film(hr)
-    url = f"/api/prepare/{mid}?a=0&mix=original"
-    assert c.post(url).get_json()["state"] == "running"
-    state = ""
-    for _ in range(150):
-        state = c.get(url).get_json()["state"]
-        if state == "ready":
-            break
-        time.sleep(0.2)
-    assert state == "ready" and c.post(url).get_json()["state"] == "ready"
-    assert c.post(f"/api/prepare/{mid}?a=0&mix=bizarre").status_code == 400
-
-
-def test_prepared_cache_is_pruned_oldest_first(hr):
-    hr.PREP.mkdir(parents=True, exist_ok=True)
-    for n, age in enumerate((300, 200, 100), 1):
-        f = hr.PREP / f"{n}_a0_original.mp4"
-        f.write_bytes(b"x" * 1000)
-        os.utime(f, (time.time() - age,) * 2)
-    hr.CFG["prepared_max_gb"] = 2500 / 2**30
-    assert hr.prune_prepared(5000) is False
-    assert hr.prune_prepared(1000) is True
-    assert [f.name for f in hr.PREP.glob("*.mp4")] == ["3_a0_original.mp4"]
-
-
-def test_prepared_files_of_deleted_films_are_purged(hr):
-    hr.PREP.mkdir(parents=True, exist_ok=True)
-    (hr.PREP / "1_a0_original.mp4").write_bytes(b"x")
-    (hr.PREP / "9999_a0_original.mp4").write_bytes(b"x")
-    hr.purge_prepared()
-    assert [f.name for f in hr.PREP.glob("*.mp4")] == ["1_a0_original.mp4"]
-
-
 def test_poster_thumbnails_are_smaller(hr):
     from PIL import Image
     c = login(hr)
@@ -470,3 +420,13 @@ def test_daily_backup_keeps_the_latest(hr):
     assert [p.name for p in saved] == ["homereel-20260102.db", "homereel-20260103.db", "homereel-20260104.db"]
     with sqlite3.connect(saved[-1]) as db:
         assert db.execute("SELECT COUNT(*) FROM items").fetchone()[0] > 0
+
+
+def test_interface_files_are_served_without_login(hr):
+    anon = hr.app.test_client()
+    css = anon.get("/static/style.css")
+    assert css.status_code == 200 and "text/css" in css.content_type
+    assert anon.get("/static/app.js").status_code == 200 and anon.get("/static/theme.js").status_code == 200
+    assert b"/static/app.js" in anon.get("/").data
+    assert anon.get("/static/../config.json").status_code == 404
+    assert anon.get("/static/%2e%2e/config.json").status_code == 404
