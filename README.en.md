@@ -2,13 +2,26 @@
 
 A **local** Plex / Jellyfin-style media library for browsing your movies and TV shows (ripped DVDs) as a grid of posters, without ever hunting for a file name.
 
-Current version: **1.6.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
+Current version: **1.7.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
 
 ## Preview
 
-<p align="center"><img src="docs/screenshots/profils.png" width="40%" alt="Who is watching? screen"></p>
-<p align="center"><img src="docs/screenshots/bibliotheque.png" width="95%" alt="Library with posters and language badges"></p>
-<p align="center"><img src="docs/screenshots/fiche.png" width="75%" alt="Movie page"></p>
+Screenshots taken with a demo library (generated posters, no real movies).
+
+**Cinema Night**
+<p align="center"><img src="docs/screenshots/theme-cinema.png" width="95%" alt="Cinema Night theme"></p>
+
+**Screening Room**
+<p align="center"><img src="docs/screenshots/theme-salle.png" width="95%" alt="Screening Room theme"></p>
+
+**Frosted Glass**
+<p align="center"><img src="docs/screenshots/theme-verre.png" width="95%" alt="Frosted Glass theme"></p>
+
+<p align="center">
+  <img src="docs/screenshots/serie.png" width="62%" alt="Show page">
+  <img src="docs/screenshots/mobile.png" width="22%" alt="Mobile version">
+</p>
+<p align="center"><img src="docs/screenshots/profils.png" width="45%" alt="Who is watching? screen"></p>
 
 ## Features
 
@@ -18,7 +31,7 @@ Current version: **1.6.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version fran
 - Detail page with episode names, summaries and thumbnails
 - One-click fix for a wrong poster
 - Resume playback, watched / unwatched, "Continue" row, automatic next episode
-- Prepared versions: a movie that needs conversion is kept as a complete version for later playback
+- Three themes to choose from (profile menu): Cinema Night, Screening Room, Frosted Glass
 - Daily backup of the database (badges, profiles, progress)
 - Profiles ("Who is watching?") with an optional code; progress is per profile
 - Preferred audio language per profile: the player picks the right track (or subtitles) and a "VF" badge flags movies that have it
@@ -46,7 +59,7 @@ This project was built with the help of an AI (Claude, by Anthropic). The genera
    ```
    Your browser opens on http://127.0.0.1:5000.
 
-For ffmpeg features (audio track switching, conversion, embedded subtitles, prepared versions), install [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`), which includes ffprobe.
+For ffmpeg features (audio track switching, conversion, embedded subtitles), install [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`), which includes ffprobe.
 
 ## `config.json` options
 
@@ -58,8 +71,6 @@ For ffmpeg features (audio track switching, conversion, embedded subtitles, prep
 | `open_browser` | Open the browser at launch |
 | `vlc_path` | Path to VLC for "Open in the PC player" (default player otherwise) |
 | `host` | `127.0.0.1`: this PC only. `0.0.0.0`: the whole local network |
-| `prepare` | `true`: prepare a complete version of converted movies. `false` to disable |
-| `prepared_max_gb` | Maximum space for prepared versions, in GB (40 by default) |
 | `backups_keep` | Number of database backups to keep (5 by default) |
 
 ## Access from a phone or TV
@@ -87,15 +98,19 @@ Notes:
 - **Subtitles**: `.srt` files next to the video (`Movie.mkv`, `Movie.fr.srt`) and text subtitles embedded in `.mkv`. Extracting an embedded subtitle can take a moment the first time.
 - **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders are listed and open in VLC (set `vlc_path`).
 
-### Prepared versions
+## Interface and themes
 
-A movie that needs conversion starts live, but its progress bar only fills as it goes. After 15 seconds of playback, HomeReel prepares **a complete version in the background**: video copied, audio converted to AAC, stored in `cache/prepared/`. Progress shows in the controls (`⚙ 37 %`), then a **⚡** button switches to it right away. Next time, the movie starts directly in the native player with the full bar and fast seeking.
+The header keeps only the essentials: logo, **Movies / Shows**, search (shortcut **/**), a **Filters** button (genre, sort, "only in my language") and your **avatar**. The avatar opens the profile menu: preferred audio language, theme, "Refresh library", "Diagnostic", "Change profile". At the top of the library, a large banner offers to **resume** the last movie or episode in progress, followed by a row of the others.
 
-- One preparation at a time, without disturbing playback.
-- One version per audio track and downmix choice.
-- Space is capped by `prepared_max_gb`: the least recently played versions are deleted first. Count roughly the size of the original movie for each.
-- Versions of movies removed from the disk are deleted at the next scan.
-- Requires ffmpeg. `"prepare": false` turns it off.
+Three themes, chosen from the profile menu (remembered on each device):
+
+| Theme | Mood |
+|---|---|
+| **Cinema Night** | Near-black background, a single red accent, bold sans-serif titles: the posters do all the work |
+| **Screening Room** | Plum, cream and gold, serif titles, rounded corners, ticket-shaped badges |
+| **Frosted Glass** | Graphite, translucent blurred panels; a movie page takes the dominant colour of its poster |
+
+All styling lives in `static/style.css`, driven by variables: adding a theme means adding a `[data-theme="..."]` block and one line in the `THEMES` list of `static/app.js`.
 
 ## Player controls
 
@@ -166,7 +181,7 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 ## Known limits
 
 - TMDB collections do not cover a whole universe: that is what personal badges are for
-- A converted movie starts live the first time: the complete version is only ready after preparation
+- A movie converted on the fly has no native bar: HomeReel's bar covers the whole duration, but a click restarts the conversion at that point (1 to 2 seconds)
 - Embedded subtitles: only text formats are supported (not DVD / Blu-ray image subtitles such as PGS)
 - A ffmpeg conversion uses the processor; surround sound depends on the device (a phone downmixes it to stereo)
 - A profile code is not real protection: the connection stays plain HTTP on the local network
@@ -181,9 +196,12 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 | `homereel/tmdbapi.py` | TMDB pages, posters and episodes |
 | `homereel/profiles.py` | Profiles, codes, sessions, temporary links |
 | `homereel/library.py` | Library, posters, badges, progress |
-| `homereel/media.py` | Tracks, subtitles, conversion, prepared versions |
+| `homereel/media.py` | Tracks, subtitles, conversion |
 | `homereel/backup.py` | Daily backup |
-| `static/index.html` | Interface (single page) |
+| `static/index.html` | Interface: page structure |
+| `static/style.css` | Interface: styles and three themes |
+| `static/app.js` | Interface: logic (library, movie page, player, profiles) |
+| `static/theme.js` | Applies the theme before the page is drawn |
 | `tests/` | Automated tests |
 
 ```
@@ -191,7 +209,15 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Tests cover the scan, profiles, progress, temporary links, subtitles, tracks, badges, backups and prepared versions. Those using real video files need ffmpeg and ffprobe and are skipped if absent. They also run on GitHub on every push (Actions tab). To use another data folder (config, database, cache), set the `HOMEREEL_HOME` environment variable.
+Interface test (Node.js 18 or newer): it starts HomeReel with a small fake library, opens the page in jsdom and checks the main journeys (profiles, search, badges, themes, movie page, player, diagnostic).
+
+```
+cd tests/ui
+npm install
+npm test
+```
+
+Tests cover the scan, profiles, progress, temporary links, subtitles, tracks, badges, backups and the serving of interface files. Those using real video files need ffmpeg and ffprobe and are skipped if absent. They also run on GitHub on every push (Actions tab). To use another data folder (config, database, cache), set the `HOMEREEL_HOME` environment variable.
 
 ## Personal files (not versioned)
 

@@ -2,8 +2,7 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.6.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
-
+Version actuelle : **1.7.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
 
 ## Fonctionnalités
 
@@ -15,7 +14,7 @@ Version actuelle : **1.6.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English v
 - Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
 - Lecteur intégré : choix de la langue audio, mixage stéréo, sous-titres externes (`.srt`) et intégrés aux `.mkv`
 - Affiches chargées au fil du défilement, en version légère : la page s'ouvre vite, même sur téléphone
-- Versions préparées : un film qui demande une conversion est gardé en version complète pour les lectures suivantes
+- Trois thèmes au choix (menu du profil) : Nuit de cinéma, Salle de projection, Verre dépoli
 - Sauvegarde quotidienne de la base (badges, profils, progression)
 - Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans ta langue, et un badge « VF » signale les films qui l'ont
 - Page « Diagnostic » : erreurs de scan, films non reconnus, doublons et formats ignorés, avec correction film / série
@@ -28,9 +27,22 @@ Version actuelle : **1.6.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English v
 
 ## Aperçu
 
-<p align="center"><img src="docs/screenshots/profils.png" width="40%" alt="Écran « Qui regarde ? »"></p>
-<p align="center"><img src="docs/screenshots/bibliotheque.png" width="95%" alt="Bibliothèque avec jaquettes et badges VF"></p>
-<p align="center"><img src="docs/screenshots/fiche.png" width="75%" alt="Fiche d'un film"></p>
+Captures prises avec une bibliothèque de démonstration (affiches générées, aucun film réel).
+
+**Nuit de cinéma**
+<p align="center"><img src="docs/screenshots/theme-cinema.png" width="95%" alt="Thème Nuit de cinéma"></p>
+
+**Salle de projection**
+<p align="center"><img src="docs/screenshots/theme-salle.png" width="95%" alt="Thème Salle de projection"></p>
+
+**Verre dépoli**
+<p align="center"><img src="docs/screenshots/theme-verre.png" width="95%" alt="Thème Verre dépoli"></p>
+
+<p align="center">
+  <img src="docs/screenshots/serie.png" width="62%" alt="Fiche d'une série">
+  <img src="docs/screenshots/mobile.png" width="22%" alt="Version mobile">
+</p>
+<p align="center"><img src="docs/screenshots/profils.png" width="45%" alt="Écran Qui regarde ?"></p>
 
 ## Transparence : projet réalisé avec une IA
 
@@ -61,8 +73,6 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 | `open_browser` | Ouvre le navigateur au lancement |
 | `vlc_path` | Chemin de VLC pour « Ouvrir dans le lecteur du PC » (sinon lecteur par défaut) |
 | `host` | `127.0.0.1` : ce PC seulement. `0.0.0.0` : tout le réseau local |
-| `prepare` | `true` : prépare une version complète des films convertis (voir plus bas). `false` pour désactiver |
-| `prepared_max_gb` | Espace maximum des versions préparées, en Go (40 par défaut) |
 | `backups_keep` | Nombre de sauvegardes de la base à conserver (5 par défaut) |
 
 ## Accès depuis un téléphone ou une TV
@@ -83,19 +93,23 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 - **N'expose jamais HomeReel sur internet** (pas de redirection de port sur ta box).
 - Sur le PC qui héberge HomeReel, « Ouvrir dans le lecteur du PC » lance ton lecteur habituel. Sur un téléphone, « Ouvrir dans un lecteur » propose VLC, MX Player, le menu des applications Android, ou de copier le lien (à coller dans « Flux réseau » d'un lecteur), grâce à un lien temporaire valable 6 heures. Ce mode lit tous les formats, pistes audio et sous-titres du fichier en plein écran, mais ne mémorise pas la progression.
 
+## Interface et thèmes
+
+L'en-tête ne garde que l'essentiel : logo, **Films / Séries**, recherche (raccourci **/**), bouton **Filtres** (genre, tri, « seulement dans ma langue ») et ton **avatar**. L'avatar ouvre le menu du profil : langue audio préférée, thème, « Actualiser la bibliothèque », « Diagnostic », « Changer de profil ». En haut de la bibliothèque, un grand bandeau propose de **reprendre** le dernier film ou épisode en cours, suivi d'une rangée des autres.
+
+Trois thèmes, au choix dans le menu du profil (le choix est retenu sur chaque appareil) :
+
+| Thème | Ambiance |
+|---|---|
+| **Nuit de cinéma** | Fond presque noir, un seul accent rouge, titres en gras sans empattement : les affiches font tout le travail |
+| **Salle de projection** | Fond prune, crème et or, titres en serif, coins arrondis, badges en forme de billets |
+| **Verre dépoli** | Graphite, panneaux translucides et flous ; la fiche d'un film prend la couleur dominante de son affiche |
+
+Le style est entièrement dans `static/style.css`, piloté par des variables : ajouter un thème revient à ajouter un bloc `[data-theme="..."]` et une ligne dans la liste `THEMES` de `static/app.js`.
+
 ## Lecteur : commandes
 
 Quand le navigateur sait lire le film tel quel (le cas courant, y compris le son AC3 sur la plupart des navigateurs de PC, que HomeReel demande au navigateur), c'est le **lecteur natif** : barre complète, avance rapide, tout est instantané. Quand une conversion est nécessaire (son DTS, téléphone…), HomeReel affiche ses propres commandes : barre de position cliquable sur toute la durée, lecture / pause, volume, plein écran. Raccourcis, tant que le lecteur est ouvert : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes (plusieurs appuis de suite = un seul redémarrage de la conversion), **↑ ↓** volume, **F** plein écran, **M** muet.
-
-## Versions préparées
-
-Un film qui demande une conversion (son DTS, téléphone…) démarre en direct, mais sa barre n'est complète qu'au fur et à mesure. Après 15 secondes de lecture, HomeReel prépare **en arrière-plan une version complète** : image recopiée, son converti en AAC, rangée dans `cache/prepared/`. Une progression s'affiche dans les commandes (`⚙ 37 %`), puis un bouton **⚡** permet de passer tout de suite à cette version. Aux lectures suivantes, le film démarre directement dans le lecteur natif, avec la barre complète et l'avance rapide.
-
-- Une seule préparation à la fois, sans gêner la lecture en cours.
-- La version dépend de la piste audio et du mixage choisis (une version par choix).
-- L'espace est limité par `prepared_max_gb` : les versions les moins récemment lues sont supprimées en premier. Compte à peu près la taille du film d'origine pour chacune.
-- Les versions des films retirés du disque sont supprimées au scan suivant. Tu peux aussi vider `cache/prepared/` à la main.
-- Nécessite ffmpeg. `"prepare": false` dans `config.json` désactive la fonction.
 
 ## Profils
 
@@ -175,7 +189,7 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 ## Limites connues
 
 - Les sagas TMDB ne couvrent pas tout un univers : c'est le rôle des badges personnels
-- Un film converti démarre en direct la première fois : la version complète n'est prête qu'après la préparation
+- Un film converti en direct n'a pas la barre native : la barre de HomeReel couvre toute la durée, mais un clic relance la conversion à cet endroit (1 à 2 secondes)
 - Sous-titres intégrés : seuls les formats texte sont gérés (pas les sous-titres image des DVD et Blu-ray, de type PGS)
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
@@ -197,9 +211,12 @@ Une fois par jour, HomeReel copie `homereel.db` (bibliothèque, badges, profils,
 | `homereel/tmdbapi.py` | Fiches, jaquettes et épisodes TMDB |
 | `homereel/profiles.py` | Profils, codes, sessions, liens temporaires |
 | `homereel/library.py` | Bibliothèque, affiches, badges, progression |
-| `homereel/media.py` | Pistes, sous-titres, conversion, versions préparées |
+| `homereel/media.py` | Pistes, sous-titres, conversion |
 | `homereel/backup.py` | Sauvegarde quotidienne |
-| `static/index.html` | Interface (une seule page) |
+| `static/index.html` | Interface : structure de la page |
+| `static/style.css` | Interface : styles et trois thèmes |
+| `static/app.js` | Interface : logique (bibliothèque, fiche, lecteur, profils) |
+| `static/theme.js` | Applique le thème avant l'affichage |
 | `tests/` | Tests automatiques |
 
 ```
@@ -207,7 +224,15 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Les tests couvrent le scan, les profils, la progression, les liens temporaires, les sous-titres, les pistes, les badges, les sauvegardes et les versions préparées. Ceux qui utilisent de vrais fichiers vidéo demandent ffmpeg et ffprobe, et sont ignorés s'ils sont absents. Ils tournent aussi sur GitHub à chaque envoi (onglet Actions). Pour utiliser un autre dossier de données (config, base, cache), définir la variable d'environnement `HOMEREEL_HOME`.
+Test de l'interface (Node.js 18 ou plus) : il lance HomeReel avec une petite bibliothèque factice, ouvre la page dans jsdom et vérifie les parcours (profils, recherche, badges, thèmes, fiche, lecteur, diagnostic).
+
+```
+cd tests/ui
+npm install
+npm test
+```
+
+Les tests couvrent le scan, les profils, la progression, les liens temporaires, les sous-titres, les pistes, les badges, les sauvegardes et le service des fichiers de l'interface. Ceux qui utilisent de vrais fichiers vidéo demandent ffmpeg et ffprobe, et sont ignorés s'ils sont absents. Ils tournent aussi sur GitHub à chaque envoi (onglet Actions). Pour utiliser un autre dossier de données (config, base, cache), définir la variable d'environnement `HOMEREEL_HOME`.
 
 ## Crédits
 
