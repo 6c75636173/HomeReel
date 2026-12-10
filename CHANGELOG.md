@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.0
+- Nouvelle interface, en trois fichiers séparés : `static/index.html` (structure), `static/style.css` (styles), `static/app.js` (logique)
+- Trois thèmes au choix dans le menu du profil : Nuit de cinéma, Salle de projection, Verre dépoli (couleur d'accent tirée de l'affiche)
+- En-tête allégé : logo, onglets, recherche, bouton Filtres et avatar ; langue, thème, actualisation, diagnostic et changement de profil passent dans le menu de l'avatar
+- Grand bandeau « Reprendre » avec l'image de fond, rangée des autres films en cours
+- Fiche refaite : saisons en onglets, lecteur plus large, réglages de langue, son et sous-titres derrière un bouton, correction de fiche discrète
+- Test de l'interface (jsdom) ajouté, lancé aussi sur GitHub
+- **Retrait des versions préparées** (1.6.0) : trop gourmandes en disque et en écriture. Le dossier `cache/prepared/` est supprimé automatiquement au lancement ; les options `prepare` et `prepared_max_gb` n'existent plus
+
 ## 1.6.0
 - Affiches chargées au fil du défilement et en version légère (miniatures de 300 px mises en cache) : page plus rapide, surtout sur téléphone
 - Versions préparées : un film converti est préparé en arrière-plan puis lu comme un fichier normal (barre complète, avance rapide), avec limite d'espace
