@@ -399,7 +399,7 @@ function info(it) {
     seek.onchange = () => { drag = false; seekTo(+seek.value); };
     const nudge = (d, repeat) => {
       const now = Date.now();
-      if (repeat && now - lastNudge < 120) return;   // touche maintenue : un pas toutes les 120 ms
+      if (repeat && now - lastNudge < 400) return;   // touche maintenue : un pas toutes les 400 ms
       lastNudge = now;
       tgt = Math.max(0, Math.min((tgt ?? abs()) + d, total() || 1e9));
       flash(`${d > 0 ? '▶▶' : '◀◀'} ${fmt(tgt)}`);
@@ -417,8 +417,8 @@ function info(it) {
       const el = ev.target, k = ev.key;
       if (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'range') || (el.tagName === 'BUTTON' && (k === ' ' || k === 'Enter'))) return;
       if (k === ' ' || k === 'k') toggle();
-      else if (k === 'ArrowRight') nudge(10, ev.repeat);
-      else if (k === 'ArrowLeft') nudge(-10, ev.repeat);
+      else if (k === 'ArrowRight') nudge(5, ev.repeat);
+      else if (k === 'ArrowLeft') nudge(-5, ev.repeat);
       else if (k === 'ArrowUp') vol.value = v.volume = Math.min(1, v.volume + .1);
       else if (k === 'ArrowDown') vol.value = v.volume = Math.max(0, v.volume - .1);
       else if (k === ']') speed(1);
