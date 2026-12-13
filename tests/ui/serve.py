@@ -32,6 +32,10 @@ with core.db() as c:
     c.execute("""UPDATE meta SET title='Gladiator', poster='movie_1.jpg', backdrop='movie_1_bg.jpg', overview='Un général trahi.',
                  genres='Action, Drame', vote=8.1, tmdb_id=1, orig='Gladiator', collection='' WHERE key LIKE 'movie:gladiator%'""")
     c.execute("UPDATE meta SET collection='Star Wars Collection' WHERE key LIKE 'movie:star wars%'")
+    c.execute("""UPDATE meta SET runtime=135, director='Grace Hopper', actors='Ada Lovelace, Alan Turing', similar='2'
+                 WHERE key LIKE 'movie:gladiator%'""")
+    c.execute("""UPDATE meta SET tmdb_id=2, actors='Ada Lovelace', similar='1', year=2010
+                 WHERE key LIKE 'movie:inception%'""")
 
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))

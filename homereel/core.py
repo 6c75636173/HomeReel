@@ -66,9 +66,12 @@ def init():
         CREATE TABLE IF NOT EXISTS overrides(path TEXT PRIMARY KEY, kind TEXT);
         CREATE TABLE IF NOT EXISTS badges(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE);
         CREATE TABLE IF NOT EXISTS badge_items(badge_id INTEGER, key TEXT, PRIMARY KEY(badge_id, key));
+        CREATE TABLE IF NOT EXISTS intros(key TEXT PRIMARY KEY, start REAL, end REAL);
         """)
         for stmt in ("ALTER TABLE profiles ADD COLUMN lang TEXT DEFAULT 'fre'",
-                     "ALTER TABLE meta ADD COLUMN orig TEXT", "ALTER TABLE meta ADD COLUMN collection TEXT"):
+                     "ALTER TABLE meta ADD COLUMN orig TEXT", "ALTER TABLE meta ADD COLUMN collection TEXT",
+                     "ALTER TABLE meta ADD COLUMN actors TEXT", "ALTER TABLE meta ADD COLUMN director TEXT",
+                     "ALTER TABLE meta ADD COLUMN runtime INTEGER", "ALTER TABLE meta ADD COLUMN similar TEXT"):
             try:
                 c.execute(stmt)
             except sqlite3.OperationalError:

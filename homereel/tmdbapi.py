@@ -33,18 +33,27 @@ def grab(path, name, size="w500"):
 
 
 def apply_tmdb(key, kind, tid, lock=False):
-    d = tmdb(f"/{kind}/{tid}")
+    d = tmdb(f"/{kind}/{tid}", append_to_response="credits,similar")
     year = (d.get("release_date") or d.get("first_air_date") or "")[:4]
     orig = d.get("original_title") or d.get("original_name") or ""
     coll = (d.get("belongs_to_collection") or {}).get("name") or ""
+    credits = d.get("credits") or {}
+    actors = ", ".join(p["name"] for p in (credits.get("cast") or [])[:12])
+    if kind == "movie":
+        director = ", ".join(p["name"] for p in credits.get("crew") or [] if p.get("job") == "Director")
+    else:
+        director = ", ".join(p["name"] for p in d.get("created_by") or [])
+    runtime = d.get("runtime") or (d.get("episode_run_time") or [None])[0]
+    similar = ",".join(str(x["id"]) for x in (d.get("similar") or {}).get("results", [])[:20])
     with db() as c:
         c.execute("""UPDATE meta SET title=?, year=COALESCE(?, year), overview=?, poster=?, backdrop=?,
-                     genres=?, vote=?, tmdb_id=?, locked=?, orig=?, collection=? WHERE key=?""",
+                     genres=?, vote=?, tmdb_id=?, locked=?, orig=?, collection=?,
+                     actors=?, director=?, runtime=?, similar=? WHERE key=?""",
                   (d.get("title") or d.get("name"), int(year) if year else None, d.get("overview", ""),
                    grab(d.get("poster_path"), f"{kind}_{tid}.jpg"),
                    grab(d.get("backdrop_path"), f"{kind}_{tid}_bg.jpg", "w780"),
                    ", ".join(g["name"] for g in d.get("genres", [])), d.get("vote_average"),
-                   tid, int(lock), orig, coll, key))
+                   tid, int(lock), orig, coll, actors, director, runtime, similar, key))
 
 
 def key_ok():
@@ -84,7 +93,7 @@ def backfill_meta():
     if not key_ok():
         return
     with db() as c:
-        rows = c.execute("SELECT key, kind, tmdb_id, locked FROM meta WHERE tmdb_id IS NOT NULL AND orig IS NULL").fetchall()
+        rows = c.execute("SELECT key, kind, tmdb_id, locked FROM meta WHERE tmdb_id IS NOT NULL AND (orig IS NULL OR actors IS NULL)").fetchall()
     for i, r in enumerate(rows, 1):
         status["msg"] = f"Mise à jour des fiches {i}/{len(rows)}"
         try:

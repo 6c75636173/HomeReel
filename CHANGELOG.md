@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+- **Flèches du lecteur** : plusieurs appuis (ou une touche maintenue) s'additionnent avec le temps visé affiché, puis un seul saut a lieu ; pendant une conversion, un saut dans la partie déjà chargée est immédiat et la dernière image reste affichée pendant un redémarrage (fin de l'écran noir)
+- Fiche enrichie : durée, réalisateur (ou créateur), distribution, titres proches présents dans la bibliothèque ; un clic sur un acteur affiche tous ses titres ; les fiches existantes sont complétées au prochain scan
+- Lecteur : vitesse de lecture (réglages ou touches `[` `]`), « Passer l'intro » (mémorisée par série ou lue dans les chapitres du fichier)
+- Sous-titres image (DVD, Blu-ray) : incrustés dans la vidéo par ffmpeg quand on les choisit
+- Grandes bibliothèques : les affiches s'ajoutent par paquets au fil du défilement, la recherche attend la fin de la frappe, et le sondage pendant un scan ne recharge plus toute la bibliothèque à chaque tic (essayé avec 2 000 films : 96 affiches au départ, un rendu en quelques millisecondes)
+- Nouvelles captures du README, dont la fiche et le lecteur
+
 ## 1.7.0
 - Nouvelle interface, en trois fichiers séparés : `static/index.html` (structure), `static/style.css` (styles), `static/app.js` (logique)
 - Trois thèmes au choix dans le menu du profil : Nuit de cinéma, Salle de projection, Verre dépoli (couleur d'accent tirée de l'affiche)

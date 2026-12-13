@@ -2,7 +2,7 @@
 
 A **local** Plex / Jellyfin-style media library for browsing your movies and TV shows (ripped DVDs) as a grid of posters, without ever hunting for a file name.
 
-Current version: **1.7.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
+Current version: **1.8.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
 
 ## Preview
 
@@ -21,6 +21,10 @@ Screenshots taken with a demo library (generated posters, no real movies).
   <img src="docs/screenshots/serie.png" width="62%" alt="Show page">
   <img src="docs/screenshots/mobile.png" width="22%" alt="Mobile version">
 </p>
+<p align="center">
+  <img src="docs/screenshots/fiche.png" width="62%" alt="Movie page">
+  <img src="docs/screenshots/lecteur.png" width="34%" alt="Player">
+</p>
 <p align="center"><img src="docs/screenshots/profils.png" width="45%" alt="Who is watching? screen"></p>
 
 ## Features
@@ -28,14 +32,16 @@ Screenshots taken with a demo library (generated posters, no real movies).
 - Automatic scan of your video folders; title, year, season and episode are guessed from file names
 - Posters, summaries, genres, ratings and backdrops fetched from [TMDB](https://www.themoviedb.org) and kept locally (works offline afterwards)
 - Posters loaded as you scroll, in a light version: the page opens fast, even on a phone
-- Detail page with episode names, summaries and thumbnails
+- Detail page: runtime, director, cast, similar titles already in your library, episode names, summaries and thumbnails
+- One click on an actor shows all their titles in your library
 - One-click fix for a wrong poster
 - Resume playback, watched / unwatched, "Continue" row, automatic next episode
 - Three themes to choose from (profile menu): Cinema Night, Screening Room, Frosted Glass
 - Daily backup of the database (badges, profiles, progress)
 - Profiles ("Who is watching?") with an optional code; progress is per profile
 - Preferred audio language per profile: the player picks the right track (or subtitles) and a "VF" badge flags movies that have it
-- Built-in player: audio language, stereo downmix, external `.srt` and embedded subtitles
+- Built-in player: audio language, stereo downmix, playback speed, skip intro on shows, external `.srt` and embedded subtitles (text or image)
+- Smooth even with thousands of movies: posters are added in batches as you scroll
 - Search that ignores accents and punctuation and looks in the title, original title, file name, TMDB collection and badges
 - **Badges** to group a whole universe (Star Wars, Despicable Me…), by hand or in one click from a search
 - "Diagnostic" page: scan errors, unrecognised titles, duplicates, ignored formats, with movie / show correction
@@ -96,6 +102,7 @@ Notes:
 - **Formats**: when the browser can play a movie as is, the native player is used (full progress bar, instant seeking). That includes AC3 audio on most desktop browsers, which HomeReel asks the browser about. Otherwise HomeReel converts on the fly with ffmpeg: clicking the progress bar restarts the conversion at that point (1 to 2 seconds).
 - **Audio**: the player lists the file's tracks (for example "French · AC3 5.1"). Switching tracks or choosing the stereo downmix starts a conversion from where you are.
 - **Subtitles**: `.srt` files next to the video (`Movie.mkv`, `Movie.fr.srt`) and text subtitles embedded in `.mkv`. Extracting an embedded subtitle can take a moment the first time.
+- **Image subtitles** (DVD, Blu-ray): listed as "image, burned in". Choosing one makes ffmpeg **burn the text into the video**, which needs re-encoding: heavier on the processor, and playback restarts. They are never picked automatically.
 - **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders are listed and open in VLC (set `vlc_path`).
 
 ## Interface and themes
@@ -114,7 +121,13 @@ All styling lives in `static/style.css`, driven by variables: adding a theme mea
 
 ## Player controls
 
-When the native player is used, it has its own controls. During a conversion, HomeReel shows its own: a progress bar over the whole duration, play / pause, volume, fullscreen. Shortcuts while the player is open: **space** or **K** play / pause, **← →** back / forward 10 seconds (several presses in a row restart the conversion only once), **↑ ↓** volume, **F** fullscreen, **M** mute.
+When the native player is used, it has its own controls. During a conversion, HomeReel shows its own: a progress bar over the whole duration, play / pause, volume, fullscreen. Shortcuts while the player is open: **space** or **K** play / pause, **← →** back / forward 10 seconds, **↑ ↓** volume, **[ ]** playback speed, **F** fullscreen, **M** mute.
+
+**Fast-forwarding with the arrows**: several presses in a row (or a held key) add up, with the target time shown on screen, then a single jump happens a fraction of a second after the last press. During a conversion, a jump inside the part already loaded is immediate; beyond it, the conversion restarts there while the last frame stays on screen (instead of a black screen).
+
+**Skip intro**: in an episode's settings, "Début ici" then "Fin ici" record the show's intro. After that, a "Skip intro" button appears during each episode's intro. If the file has a chapter named "intro", "opening" or "générique", it is used automatically.
+
+On the next scan, already saved pages are completed (runtime, director, cast, similar titles) with one TMDB request per movie.
 
 ## Profiles
 
@@ -182,7 +195,8 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 
 - TMDB collections do not cover a whole universe: that is what personal badges are for
 - A movie converted on the fly has no native bar: HomeReel's bar covers the whole duration, but a click restarts the conversion at that point (1 to 2 seconds)
-- Embedded subtitles: only text formats are supported (not DVD / Blu-ray image subtitles such as PGS)
+- Image subtitles (DVD, Blu-ray) can only be burned into the video: heavier conversion, no size or colour settings
+- There is no automatic intro detection: it comes from a file chapter or from what you record
 - A ffmpeg conversion uses the processor; surround sound depends on the device (a phone downmixes it to stereo)
 - A profile code is not real protection: the connection stays plain HTTP on the local network
 

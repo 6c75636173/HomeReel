@@ -52,6 +52,7 @@ def library():
                          (session["pid"],)).fetchall()
         eps = {(r["key"], r["season"], r["episode"]): r for r in c.execute("SELECT * FROM episodes")}
         probes = {r["item_id"]: r["data"] for r in c.execute("SELECT item_id, data FROM item_probe")}
+        intros = {r["key"]: {"start": r["start"], "end": r["end"]} for r in c.execute("SELECT * FROM intros")}
         badges = {}
         for r in c.execute("SELECT b.name, i.key FROM badges b JOIN badge_items i ON i.badge_id=b.id"):
             badges.setdefault(r["key"], []).append(r["name"])
@@ -63,7 +64,8 @@ def library():
         langs = None
         if it["id"] in probes:
             langs = sorted({a["code"] for a in json.loads(probes[it["id"]])["audio"] if a["code"]})
-        pub = {k: m[k] for k in ("key", "title", "year", "overview", "poster", "backdrop", "genres", "vote", "orig", "collection")}
+        pub = {k: m[k] for k in ("key", "title", "year", "overview", "poster", "backdrop", "genres", "vote", "orig", "collection", "tmdb_id",
+                                                  "actors", "director", "runtime", "similar")}
         pub["added"] = it["id"]
         pub["badges"] = sorted(badges.get(it["key"], []))
         fp = Path(it["path"])
@@ -76,7 +78,7 @@ def library():
             else:
                 movies[it["key"]] = {**pub, **base, "versions": [base]}
         else:
-            s = shows.setdefault(it["key"], {**pub, "seasons": {}})
+            s = shows.setdefault(it["key"], {**pub, "seasons": {}, "intro": intros.get(it["key"])})
             s["added"] = max(s["added"], it["id"])
             e = eps.get((it["key"], it["season"], it["episode"]))
             lst = s["seasons"].setdefault(str(it["season"]), [])
@@ -121,6 +123,22 @@ def set_seen(i):
     with db() as c:
         c.execute("""INSERT INTO watch VALUES(?,?,0,0,?,datetime('now')) ON CONFLICT(profile_id, item_id)
                      DO UPDATE SET seen=excluded.seen, pos=0""", (session["pid"], i, s))
+    return jsonify(ok=True)
+
+
+@app.post("/api/intro")
+def intro_set():
+    d = request.get_json(force=True)
+    key = d.get("key", "")
+    with db() as c:
+        try:
+            start, end = float(d["start"]), float(d["end"])
+        except (KeyError, TypeError, ValueError):
+            c.execute("DELETE FROM intros WHERE key=?", (key,))  # sans valeurs : on efface
+            return jsonify(ok=True)
+        if not 0 <= start < end:
+            abort(400)
+        c.execute("INSERT OR REPLACE INTO intros VALUES(?,?,?)", (key, start, end))
     return jsonify(ok=True)
 
 

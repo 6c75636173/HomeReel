@@ -200,9 +200,10 @@ def test_parse_probe(hr):
     r = hr.parse_probe(SAMPLE)
     assert r["vcopy"] and r["vok"] and r["dur"] == 5400.5
     assert [a["code"] for a in r["audio"]] == ["eng", "fre", "ger"]
-    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1") and r["audio"][0]["codec"] == "ac3" and r["v"] == 2
+    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1") and r["audio"][0]["codec"] == "ac3" and r["v"] == 3
     assert [a["web"] for a in r["audio"]] == [False, False, True]
-    assert [s["n"] for s in r["subs"]] == [1, 2]  # le PGS (image) est ignoré mais compte dans la numérotation
+    assert [s["n"] for s in r["subs"]] == [0, 1, 2]
+    assert [bool(s.get("image")) for s in r["subs"]] == [True, False, False]  # le PGS est une image
 
 
 def test_preferred_language_picks_the_track(hr):
@@ -287,7 +288,10 @@ def test_badges_add_and_remove(hr):
 
 def _fake_tmdb(hr, monkeypatch):
     details = {"title": "Rogue One", "original_title": "Rogue One: A Star Wars Story", "overview": "x", "genres": [],
-               "release_date": "2016-12-14", "belongs_to_collection": {"name": "Star Wars Anthology"}}
+               "release_date": "2016-12-14", "belongs_to_collection": {"name": "Star Wars Anthology"}, "runtime": 133,
+               "credits": {"cast": [{"name": "Felicity Jones"}, {"name": "Diego Luna"}],
+                           "crew": [{"name": "Gareth Edwards", "job": "Director"}, {"name": "Autre", "job": "Writer"}]},
+               "similar": {"results": [{"id": 11}, {"id": 12}]}}
     monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: details)
     monkeypatch.setattr(hr.module_of("grab"), "grab", lambda *a, **k: "")
 
@@ -299,6 +303,8 @@ def test_tmdb_details_fill_original_title_and_saga(hr, monkeypatch):
     hr.apply_tmdb(key, "movie", 1)
     m = movie(login(hr), "Rogue One")
     assert m["orig"].endswith("A Star Wars Story") and m["collection"] == "Star Wars Anthology"
+    assert m["actors"] == "Felicity Jones, Diego Luna" and m["director"] == "Gareth Edwards"
+    assert m["runtime"] == 133 and m["similar"] == "11,12"
 
 
 def test_old_entries_are_completed(hr, monkeypatch):
@@ -430,3 +436,40 @@ def test_interface_files_are_served_without_login(hr):
     assert b"/static/app.js" in anon.get("/").data
     assert anon.get("/static/../config.json").status_code == 404
     assert anon.get("/static/%2e%2e/config.json").status_code == 404
+
+
+def test_intro_is_saved_per_show(hr):
+    c = login(hr)
+    key = next(s["key"] for s in c.get("/api/library").get_json()["shows"])
+    assert c.post("/api/intro", json={"key": key, "start": 5, "end": 95}).status_code == 200
+    assert c.get("/api/library").get_json()["shows"][0]["intro"] == {"start": 5.0, "end": 95.0}
+    assert c.post("/api/intro", json={"key": key, "start": 50, "end": 10}).status_code == 400
+    c.post("/api/intro", json={"key": key})
+    assert c.get("/api/library").get_json()["shows"][0]["intro"] is None
+
+
+def test_intro_is_found_in_chapters(hr):
+    sample = dict(SAMPLE, chapters=[{"start_time": "0.0", "end_time": "60.0", "tags": {"title": "Générique d'intro"}},
+                                    {"start_time": "60.0", "end_time": "1300.0", "tags": {"title": "Chapitre 2"}}])
+    r = hr.parse_probe(sample)
+    assert hr.intro_of(r["chapters"]) == {"start": 0.0, "end": 60.0}
+    assert hr.intro_of([{"start": 0, "end": 5, "title": "Début"}]) is None
+
+
+def test_image_subtitles_are_listed_but_never_chosen_automatically(hr):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    sample = {"format": {}, "streams": [{"codec_type": "audio", "codec_name": "aac", "tags": {"language": "eng"}},
+                                        {"codec_type": "subtitle", "codec_name": "dvd_subtitle", "tags": {"language": "fra"}}]}
+    hr.PROBE[mid] = hr.parse_probe(sample)
+    tr = c.get(f"/api/tracks/{mid}").get_json()
+    image = [s for s in tr["subs"] if s.get("image")]
+    assert len(image) == 1 and image[0]["url"] is None and image[0]["n"] == 0 and "incrustée" in image[0]["label"]
+    assert tr["want_sub"] is None or not tr["subs"][tr["want_sub"]].get("image")
+
+
+def test_burned_in_subtitles_force_a_re_encode(hr):
+    plain = hr.transcode_cmd("ffmpeg", "film.mkv", {"vcopy": True}, a=1, t=30, mix="stereo")
+    assert "copy" in plain and "overlay" not in " ".join(plain) and plain[plain.index("-ss") + 1] == "30"
+    burnt = hr.transcode_cmd("ffmpeg", "film.mkv", {"vcopy": True}, burn=2)
+    assert "[0:v:0][0:s:2]overlay[v]" in burnt and "copy" not in burnt and "libx264" in burnt

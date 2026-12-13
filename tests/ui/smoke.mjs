@@ -42,6 +42,8 @@ const waitFor = async (fn, what, ms = 8000) => {
   throw new Error('délai dépassé : ' + what);
 };
 const type = (el, value) => { el.value = value; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const typeQ = async v => { type($('#q'), v); await sleep(260); };   // la recherche attend la fin de la frappe
 const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
 const cards = () => $$('#grid .card').map(c => c.getAttribute('title'));
 let step = 0;
@@ -63,9 +65,9 @@ try {
   ok('5 films affichés, thème par défaut « cinéma »');
 
   // Recherche
-  type($('#q'), 'gladiator');
+  await typeQ('gladiator');
   assert.deepEqual(cards(), ['Gladiator']);
-  type($('#q'), 'star wars');
+  await typeQ('star wars');
   assert.equal(cards().length, 3);
   assert.match($('#bulk').textContent, /3 résultats/);
   assert.match($('#chips').textContent, /Star Wars Collection · 2/);
@@ -76,7 +78,7 @@ try {
   bulkInput.value = 'Univers SW';
   click($('#bulk .btn'));
   await waitFor(() => /Univers SW · 3/.test($('#chips').textContent), 'badge créé');
-  type($('#q'), '');
+  await typeQ('');
   const chip = $$('#chips .chip').find(c => /Univers SW/.test(c.textContent));
   click(chip);
   assert.equal(cards().length, 3);
@@ -111,9 +113,23 @@ try {
   assert.equal($('#panel .f-title').textContent, 'Gladiator');
   assert.match($('#panel').textContent, /Un général trahi/);
   assert.ok($('#panel .btn.primary'), 'bouton Lecture');
+  assert.match($('#panel .f-meta').textContent, /2 h 15/);
+  assert.match($('#panel').textContent, /De Grace Hopper/);
+  assert.equal($$('#panel .minis .mini').length, 1);
   click($('#close'));
   assert.equal($('#ov').hidden, true);
-  ok('fiche d’un film (titre, résumé, bouton Lecture) et fermeture');
+  ok('fiche d’un film (titre, résumé, durée, réalisateur, titres proches) et fermeture');
+
+  // Cliquer sur un acteur : tous ses titres de la bibliothèque
+  click($$('#grid .card').find(c => c.title === 'Gladiator'));
+  await waitFor(() => !$('#ov').hidden && $$('#panel .people .chip').length, 'acteurs');
+  click($$('#panel .people .chip').find(c => c.textContent === 'Ada Lovelace'));
+  assert.equal($('#ov').hidden, true);
+  await waitFor(() => cards().length === 2, 'recherche par acteur');
+  assert.equal($('#q').value, 'Ada Lovelace');
+  assert.deepEqual(cards().sort(), ['Gladiator', 'Inception']);
+  await typeQ('');
+  ok('un clic sur un acteur affiche tous ses films de la bibliothèque');
 
   // Bandeau « Reprendre »
   const lib = await (await w.fetch('/api/library')).json();
@@ -123,9 +139,9 @@ try {
   assert.equal($('#hero').hidden, false);
   assert.match($('#hero').textContent, /Gladiator/);
   assert.match($('#hero').textContent, /Reprendre à 1:40/);
-  type($('#q'), 'a');
+  await typeQ('a');
   assert.equal($('#hero').hidden, true);
-  type($('#q'), '');
+  await typeQ('');
   ok('bandeau « Reprendre » (visible en navigation, masqué pendant une recherche)');
 
   // Série : saisons, épisodes, lecteur
@@ -138,9 +154,24 @@ try {
   await waitFor(() => $('#panel .pl video'), 'lecteur');
   assert.ok($('#panel').classList.contains('playing'));
   assert.match($('#panel .pl video').getAttribute('src'), /^\/(stream|transcode)\//);
+  const video = $('#panel .pl video');
+  Object.defineProperty(video, 'currentTime', { value: 42, writable: true, configurable: true });
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true }));
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  ok('série : épisodes, ouverture du lecteur, raccourcis clavier');
+  assert.equal($('#panel .hud').hidden, false);
+  assert.match($('#panel .hud').textContent, /▶▶ 0:52/);
+  ok('série : épisodes, ouverture du lecteur, flèches avec indication du temps visé');
+
+  click($('#panel button[title="Langue, son, sous-titres"]'));
+  assert.equal($('#panel .settings').hidden, false);
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: ']', bubbles: true }));
+  assert.match($('#panel .hud').textContent, /Vitesse 1\.25×/);
+  assert.equal($('#panel .settings select[title="Vitesse"]').value, '1.25');
+  click($$('#panel .settings .btn').find(b => b.textContent === 'Fin ici'));
+  let intro = null;
+  for (let k = 0; k < 40 && !intro; k++) { intro = (await (await w.fetch('/api/library')).json()).shows[0].intro; await sleep(100); }
+  assert.deepEqual(intro, { start: 0, end: 42 });
+  ok('réglages du lecteur : vitesse (touche ]) et enregistrement de l’intro de la série');
   click($('#close'));
   click($('#t-movies'));
 

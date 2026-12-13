@@ -22,7 +22,7 @@ const fmt = s => {
   return (hh ? hh + ':' + p(m) : m) + ':' + p(x);
 };
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const hay = it => it._h || (it._h = norm([it.title, it.orig, it.collection, ...(it.badges || []), ...(it.versions || []).map(v => v.label)].join(' ')));
+const hay = it => it._h || (it._h = norm([it.title, it.orig, it.collection, ...(it.badges || []), it.actors, it.director, ...(it.versions || []).map(v => v.label)].join(' ')));
 const match = (it, q) => norm(q).split(' ').every(w => !w || hay(it).includes(w));
 const SORTS = {
   az: (a, b) => a.title.localeCompare(b.title),
@@ -30,6 +30,8 @@ const SORTS = {
   new: (a, b) => b.added - a.added,
   note: (a, b) => (b.vote || 0) - (a.vote || 0),
 };
+const debounce = (fn, ms) => { let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); }; };
+const runtimeText = m => !m ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 const MOBILE = /Android|iPhone|iPad/i.test(navigator.userAgent);
 const art = (it, small) => it.poster
   ? h('img', { src: '/poster/' + it.poster + (small ? '?w=300' : ''), alt: it.title, loading: 'lazy', decoding: 'async' })
@@ -118,13 +120,36 @@ function render() {
   const browsing = !q && !filtersActive() && !badge;
   renderHero(browsing);
   renderRail(browsing);
+  fillGrid(list);
+}
+
+/* Les affiches sont ajoutées par paquets au fil du défilement : une grande bibliothèque reste fluide. */
+const PAGE = 96;
+let gridObserver = null;
+function fillGrid(list) {
   const g = $('#grid');
   g.replaceChildren();
+  if (gridObserver) { gridObserver.disconnect(); gridObserver = null; }
   if (!list.length) {
     g.append(h('p', { class: 'empty' }, everything().length ? 'Aucun résultat.' : 'Bibliothèque vide : vérifie les dossiers dans config.json puis choisis « Actualiser la bibliothèque » dans le menu du profil.'));
     return;
   }
-  for (const it of list) g.append(gridCard(it));
+  let n = 0;
+  const sentinel = h('div', { class: 'sentinel' });
+  g.append(sentinel);
+  const more = () => {
+    for (const end = Math.min(n + PAGE, list.length); n < end; n++) g.insertBefore(gridCard(list[n]), sentinel);
+    if (n >= list.length) { sentinel.remove(); if (gridObserver) gridObserver.disconnect(); }
+    else if (gridObserver) { gridObserver.unobserve(sentinel); gridObserver.observe(sentinel); }   // relance la surveillance
+  };
+  if (typeof IntersectionObserver === 'undefined') { while (n < list.length) more(); return; }
+  gridObserver = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, { rootMargin: '900px' });
+  gridObserver.observe(sentinel);
+  more();
+}
+function searchFor(name) {
+  closeP(); badge = ''; $('#q').value = name; render();
+  try { window.scrollTo(0, 0); } catch (e) { /* pas de défilement possible */ }
 }
 
 function gridCard(it) {
@@ -249,9 +274,13 @@ function info(it) {
   const isMovie = !!it.item_id;
   const box = h('div', { id: 'info' },
     h('h2', { class: 'f-title' }, it.title),
-    h('div', { class: 'f-meta' }, [it.year, it.genres, it.vote ? '★ ' + it.vote.toFixed(1) : ''].filter(Boolean).join(' · ')),
+    h('div', { class: 'f-meta' }, [it.year, runtimeText(it.runtime), it.genres, it.vote ? '★ ' + it.vote.toFixed(1) : ''].filter(Boolean).join(' · ')),
+    it.director ? h('div', { class: 'f-meta' }, (isMovie ? 'De ' : 'Créée par ') + it.director) : '',
     isMovie && it.label ? h('div', { class: 'f-file' }, it.label) : '',
     h('p', { class: 'f-ov' }, it.overview || 'Pas de résumé.'));
+  const cast = (it.actors || '').split(', ').filter(Boolean).slice(0, 10);
+  if (cast.length) box.append(h('div', { class: 'row people' }, h('span', { class: 'small' }, 'Avec'),
+    ...cast.map(n => h('button', { class: 'chip', title: 'Tous les titres avec ' + n, onclick: () => searchFor(n) }, n))));
   const player = h('div'), ext = id => ME.local ? h('button', { class: 'btn', onclick: () => post('/api/open/' + id) }, 'Ouvrir dans le lecteur du PC') : extMenu(id);
   let onNext = () => {};
 
@@ -269,6 +298,12 @@ function info(it) {
       seek = h('input', { type: 'range', min: 0, max: Math.max(1, Math.floor(T.dur) || 1), step: 1, value: 0, class: 'sk', title: 'Cliquer pour aller à cet instant' }),
       vol = h('input', { type: 'range', min: 0, max: 1, step: .05, value: 1, class: 'vl', title: 'Volume' }),
       fsb = h('button', { class: 'cb', title: 'Plein écran (f)' }, '⛶');
+    const hud = h('div', { class: 'hud', hidden: '' }), cv = h('canvas', { class: 'freeze', hidden: '' }),
+      skipBtn = h('button', { class: 'btn primary skip', hidden: '' }, 'Passer l’intro ⏭');
+    let rate = 1;
+    try { rate = +localStorage.getItem('hr-speed') || 1; } catch (e) { /* stockage indisponible */ }
+    const spSel = h('select', { title: 'Vitesse' }, ...[0.5, 0.75, 1, 1.25, 1.5, 2].map(x => h('option', { value: x }, x === 1 ? 'Normale' : x + '×')));
+    spSel.value = String(rate);
     const aSel = h('select', { title: 'Langue' }, ...T.audio.map(a => h('option', { value: a.n }, a.label))),
       mSel = h('select', { title: 'Mixage' }, h('option', { value: 'original' }, 'Son d’origine'), h('option', { value: 'stereo' }, 'Stéréo (compatible téléphone)')),
       sSel = h('select', { title: 'Sous-titres' }, h('option', { value: '' }, 'Sans sous-titres'), ...T.subs.map((s, i) => h('option', { value: i }, s.label)));
@@ -278,18 +313,19 @@ function info(it) {
     if (T.want_audio != null && !T.ff) note.textContent = `Piste en ${T.lang_name} disponible : installe ffmpeg pour l’utiliser.`;
     else if (T.missing && T.want_sub == null) note.textContent = `Aucune piste en ${T.lang_name} dans ce fichier.`;
 
-    let off = 0, mode = 'direct', force = false, t = 0, drag = false, chk = 0, tgt = null, tmr = 0;
+    let off = 0, mode = 'direct', force = false, t = 0, drag = false, chk = 0, tgt = null, tmr = 0, lastNudge = 0, wasBurn = null, hudT = 0, mark = null;
     const abs = () => off + (v.currentTime || 0), total = () => T.dur || (isFinite(v.duration) ? v.duration : 0);
     const ui = () => { if (!drag) seek.value = abs(); tm.textContent = `${fmt(abs())} / ${fmt(total())}`; pp.textContent = v.paused ? '▶' : '⏸'; };
+    const burn = () => { const s = T.subs[sSel.value]; return s && s.image ? s.n : null; };
     const canDirect = () => {
       if (!T.ok) return true;
       const a = T.audio[aSel.value];
-      return T.container && T.vok && mSel.value === 'original' && (!a || (+aSel.value === T.default && canAudio(a)));
+      return T.container && T.vok && burn() === null && mSel.value === 'original' && (!a || (+aSel.value === T.default && canAudio(a)));
     };
     const loadSub = async () => {
       v.querySelectorAll('track').forEach(x => x.remove());
       const s = T.subs[sSel.value];
-      if (!s) return;
+      if (!s || s.image) return;
       const url = s.url + (off ? '?t=' + off : '');
       note.textContent = 'Chargement des sous-titres…';
       const r = await fetch(url);
@@ -299,32 +335,53 @@ function info(it) {
       v.textTracks[0].mode = 'showing';
     };
     const toggle = () => v.paused ? v.play() : v.pause();
+    const flash = msg => { hud.textContent = msg; hud.hidden = false; clearTimeout(hudT); hudT = setTimeout(() => { hud.hidden = true; }, 900); };
+    const freeze = () => {   // garde la dernière image à l'écran pendant un redémarrage, au lieu d'un écran noir
+      try {
+        if (!v.videoWidth || !cv.getContext) return;
+        cv.width = v.videoWidth; cv.height = v.videoHeight;
+        cv.getContext('2d').drawImage(v, 0, 0);
+        cv.style.height = v.clientHeight + 'px'; cv.hidden = false;
+      } catch (e) { /* pas d'image figée : l'écran reste noir un instant */ }
+    };
+    const thaw = () => { cv.hidden = true; };
+    const introOf = () => (!isMovie && (it.intro || T.intro)) || null;
+    const skipUi = () => { const I = introOf(); skipBtn.hidden = !(I && abs() >= I.start - .5 && abs() < I.end - 1); };
     const setMode = m => { mode = m; v.controls = m === 'direct'; ctl.hidden = m === 'direct'; v.onclick = m === 'direct' ? null : toggle; };
+    const applyRate = () => { v.defaultPlaybackRate = rate; v.playbackRate = rate; };
     const start = at => {
-      busy.hidden = false;
+      if (v.getAttribute('src')) freeze();
+      busy.hidden = false; wasBurn = burn();
       if (canDirect() && !force) {
         setMode('direct'); off = 0;
-        v.onloadedmetadata = () => { if (!T.dur && isFinite(v.duration)) seek.max = Math.floor(v.duration); if (at > 1) v.currentTime = at; };
+        v.onloadedmetadata = () => { if (!T.dur && isFinite(v.duration)) seek.max = Math.floor(v.duration); if (at > 1) v.currentTime = at; applyRate(); };
         v.src = '/stream/' + id;
       } else {
-        setMode('trans'); off = at; v.onloadedmetadata = null;
-        v.src = `/transcode/${id}?a=${aSel.value || 0}&mix=${MOBILE || mSel.value === 'stereo' ? 'stereo' : 'original'}&t=${at}`;
+        setMode('trans'); off = at; v.onloadedmetadata = applyRate;
+        v.src = `/transcode/${id}?a=${aSel.value || 0}&mix=${MOBILE || mSel.value === 'stereo' ? 'stereo' : 'original'}&t=${at}${wasBurn !== null ? '&burn=' + wasBurn : ''}`;
       }
-      seek.value = at; loadSub();
+      applyRate(); seek.value = at; loadSub();
     };
-    const seekTo = x => { x = Math.max(0, Math.min(x, total() || x)); if (mode === 'direct') v.currentTime = x; else start(x); };
+    const bufferedEnd = () => { const b = v.buffered; for (let k = 0; k < b.length; k++) if (v.currentTime >= b.start(k) - .3 && v.currentTime <= b.end(k)) return b.end(k); return 0; };
+    const seekTo = x => {
+      x = Math.max(0, Math.min(x, total() || x));
+      if (mode === 'direct') { v.currentTime = x; return; }
+      const rel = x - off;
+      if (rel >= 0 && rel < bufferedEnd() - 1) v.currentTime = rel;   // déjà chargé : saut immédiat, sans relancer la conversion
+      else start(x);
+    };
     const full = () => {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (pl.requestFullscreen) pl.requestFullscreen();
       else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
     };
-    v.ontimeupdate = () => { ui(); if (Date.now() - t > 5000) { t = Date.now(); save(id, abs(), total()); } };
-    v.onplay = v.onpause = ui; v.onwaiting = () => { busy.hidden = false; }; v.oncanplay = () => { busy.hidden = true; };
+    v.ontimeupdate = () => { ui(); skipUi(); if (Date.now() - t > 5000) { t = Date.now(); save(id, abs(), total()); } };
+    v.onplay = v.onpause = ui; v.onwaiting = () => { busy.hidden = false; }; v.oncanplay = () => { busy.hidden = true; thaw(); };
     v.onended = () => { const d = total(); save(id, d, d, 1); onNext(id); };
     // Son illisible (AC3/DTS sur téléphone) : le volume est grisé, on bascule en conversion
     const silent = () => v.webkitAudioDecodedByteCount === 0 || (v.audioTracks && v.audioTracks.length === 0);
     v.onplaying = () => {
-      busy.hidden = true; clearTimeout(chk);
+      busy.hidden = true; thaw(); clearTimeout(chk);
       if (mode !== 'direct' || force || (T.ok && !T.audio.length)) return;
       chk = setTimeout(() => {
         if (v.paused || v.muted || !silent()) return;
@@ -340,19 +397,32 @@ function info(it) {
     vol.oninput = () => { v.volume = +vol.value; v.muted = false; };
     seek.oninput = () => { drag = true; tm.textContent = `${fmt(+seek.value)} / ${fmt(total())}`; };
     seek.onchange = () => { drag = false; seekTo(+seek.value); };
-    const nudge = d => {
-      if (mode === 'direct') { v.currentTime = Math.max(0, Math.min(v.currentTime + d, total() || 1e9)); return; }
-      tgt = (tgt ?? abs()) + d; seek.value = tgt; tm.textContent = `${fmt(tgt)} / ${fmt(total())}`;
-      clearTimeout(tmr); tmr = setTimeout(() => { const x = tgt; tgt = null; seekTo(x); }, 400);
+    const nudge = (d, repeat) => {
+      const now = Date.now();
+      if (repeat && now - lastNudge < 120) return;   // touche maintenue : un pas toutes les 120 ms
+      lastNudge = now;
+      tgt = Math.max(0, Math.min((tgt ?? abs()) + d, total() || 1e9));
+      flash(`${d > 0 ? '▶▶' : '◀◀'} ${fmt(tgt)}`);
+      if (mode !== 'direct') { seek.value = tgt; tm.textContent = `${fmt(tgt)} / ${fmt(total())}`; }
+      clearTimeout(tmr);
+      tmr = setTimeout(() => { const x = tgt; tgt = null; seekTo(x); }, 350);   // un seul saut, après la dernière pression
     };
+    const setRate = x => {
+      rate = x; spSel.value = String(x); applyRate();
+      try { localStorage.setItem('hr-speed', x); } catch (e) { /* stockage indisponible */ }
+      flash(`Vitesse ${x}×`);
+    };
+    const speed = dir => { const L = [0.5, 0.75, 1, 1.25, 1.5, 2]; setRate(L[Math.max(0, Math.min(L.length - 1, L.indexOf(rate) + dir))]); };
     document.onkeydown = ev => {
       const el = ev.target, k = ev.key;
       if (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'range') || (el.tagName === 'BUTTON' && (k === ' ' || k === 'Enter'))) return;
       if (k === ' ' || k === 'k') toggle();
-      else if (k === 'ArrowRight') nudge(10);
-      else if (k === 'ArrowLeft') nudge(-10);
+      else if (k === 'ArrowRight') nudge(10, ev.repeat);
+      else if (k === 'ArrowLeft') nudge(-10, ev.repeat);
       else if (k === 'ArrowUp') vol.value = v.volume = Math.min(1, v.volume + .1);
       else if (k === 'ArrowDown') vol.value = v.volume = Math.max(0, v.volume - .1);
+      else if (k === ']') speed(1);
+      else if (k === '[') speed(-1);
       else if (k === 'f') full();
       else if (k === 'm') v.muted = !v.muted;
       else return;
@@ -362,7 +432,10 @@ function info(it) {
       if ([pl, v].includes(document.fullscreenElement)) screen.orientation?.lock?.('landscape')?.catch(() => {});
       else screen.orientation?.unlock?.();
     });
-    aSel.onchange = mSel.onchange = () => start(abs()); sSel.onchange = loadSub;
+    aSel.onchange = mSel.onchange = () => start(abs());
+    sSel.onchange = () => { if (burn() !== wasBurn) start(abs()); else loadSub(); };   // un sous-titre image oblige à convertir
+    spSel.onchange = () => setRate(+spSel.value);
+    skipBtn.onclick = () => { const I = introOf(); if (I) seekTo(I.end); };
     const seen = h('button', { class: 'btn ghost', onclick: async () => {
       e.seen = e.seen ? 0 : 1; e.pos = 0;
       await post('/api/seen/' + id, { seen: e.seen });
@@ -371,10 +444,20 @@ function info(it) {
     const vsel = e.entry && e.entry.versions.length > 1 ? h('select', { title: 'Version' }, ...e.entry.versions.map(x => h('option', { value: x.item_id }, x.label))) : null;
     if (vsel) { vsel.value = id; vsel.onchange = () => play(+vsel.value); }
     const ctl = h('div', { class: 'ctl' }, pp, tm, seek, busy, vol, fsb);
-    pl.append(v, ctl);
-    const settings = h('div', { class: 'settings', hidden: '' }, lab('Langue audio', aSel), lab('Mixage', mSel), lab('Sous-titres', sSel), ...(vsel ? [lab('Version', vsel)] : []));
+    pl.append(v, cv, hud, skipBtn, ctl);
+    const introTools = isMovie ? [] : [h('div', { class: 'row' },
+      h('span', { class: 'small' }, 'Intro de la série :'),
+      h('button', { class: 'btn ghost', onclick: () => { mark = abs(); flash('Début noté'); } }, 'Début ici'),
+      h('button', { class: 'btn ghost', onclick: async () => {
+        const s0 = mark ?? 0, e0 = abs();
+        if (e0 <= s0) { note.textContent = 'La fin de l’intro doit venir après son début.'; return; }
+        await post('/api/intro', { key: it.key, start: s0, end: e0 });
+        it.intro = { start: s0, end: e0 }; flash('Intro enregistrée'); skipUi();
+      } }, 'Fin ici'),
+      h('button', { class: 'btn ghost', onclick: async () => { await post('/api/intro', { key: it.key }); it.intro = null; skipBtn.hidden = true; flash('Intro effacée'); } }, 'Effacer'))];
+    const settings = h('div', { class: 'settings', hidden: '' }, lab('Langue audio', aSel), lab('Mixage', mSel), lab('Sous-titres', sSel), lab('Vitesse', spSel),
+      ...(vsel ? [lab('Version', vsel)] : []), ...introTools);
     const gear = h('button', { class: 'btn ghost', title: 'Langue, son, sous-titres', onclick: () => { settings.hidden = !settings.hidden; } }, '⚙ Réglages');
-    gear.hidden = aSel.hidden && sSel.hidden && !vsel;
     player.append(pl, note, h('div', { class: 'row' }, gear, seen, ext(id)), settings);
     start(e.pos > 20 ? e.pos : 0); pl.focus();
   }
@@ -429,6 +512,10 @@ function info(it) {
       return b;
     }));
   }
+  const sim = new Set((it.similar || '').split(',').filter(Boolean));
+  const like = (isMovie ? lib.movies : lib.shows).filter(e => e !== it && e.tmdb_id && sim.has(String(e.tmdb_id))).slice(0, 10);
+  if (like.length) box.append(h('h3', {}, 'Dans ta bibliothèque aussi'),
+    h('div', { class: 'minis' }, ...like.map(e => h('button', { class: 'mini', title: e.title, onclick: () => { closeP(); openCard(e); } }, art(e, 1)))));
   box.append(badgeRow(it));
   box.append(h('div', { class: 'row' }, h('button', { class: 'link', onclick: () => { fx.hidden = !fx.hidden; } }, 'Corriger la fiche (ce n’est pas le bon film)')), fx);
   return box;
@@ -527,12 +614,17 @@ function setStatus(s) {
   $('#st').textContent = s.msg; $('#menu-status').textContent = s.msg;
   $('#scanbar').hidden = !s.running && !/erreur|manquante|refus/i.test(s.msg || '');
 }
-async function poll() { const s = await J('/api/status'); setStatus(s); if (s.running) setTimeout(poll, 1500); load(); }
+let pollTick = 0;
+async function poll() {
+  const s = await J('/api/status'); setStatus(s);
+  if (s.running) { setTimeout(poll, 1500); if (pollTick++ % 8 === 0) load(); } else { pollTick = 0; load(); }
+}
 
 /* ================= Branchements ================= */
 function wire() {
   $$('.tabs button').forEach(b => { b.onclick = () => { tab = b.id.slice(2); badge = ''; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); }; });
-  for (const s of ['#q', '#genre', '#sort', '#lf']) $(s).oninput = render;
+  $('#q').oninput = debounce(render, 140);
+  for (const s of ['#genre', '#sort', '#lf']) $(s).oninput = render;
   $('#filters-btn').onclick = () => togglePop('#filters');
   $('#avatar-btn').onclick = () => togglePop('#menu');
   $('#scan').onclick = async () => { closePops(); await post('/api/scan'); poll(); };

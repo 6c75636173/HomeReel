@@ -122,6 +122,7 @@ def scan_files():
         c.execute("DELETE FROM watch WHERE item_id NOT IN (SELECT id FROM items)")
         c.execute("DELETE FROM item_probe WHERE item_id NOT IN (SELECT id FROM items)")
         c.execute("DELETE FROM badge_items WHERE key NOT IN (SELECT key FROM meta)")
+        c.execute("DELETE FROM intros WHERE key NOT IN (SELECT key FROM meta)")
         c.execute("DELETE FROM badges WHERE id NOT IN (SELECT badge_id FROM badge_items)")
     REPORT.update(at=time.strftime("%Y-%m-%d %H:%M:%S"), found=len(found), errors=errors, skipped=skipped[:200], missing=gone)
 
@@ -131,7 +132,7 @@ def probe_all():
         return
     with db() as c:
         ids = [r["id"] for r in c.execute("""SELECT id FROM items WHERE id NOT IN
-                                  (SELECT item_id FROM item_probe WHERE data LIKE '%"v": 2%')""")]
+                                  (SELECT item_id FROM item_probe WHERE data LIKE '%"v": 3%')""")]
     for n, i in enumerate(ids, 1):
         status["msg"] = f"Analyse des pistes {n}/{len(ids)}"
         try:

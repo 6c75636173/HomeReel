@@ -41,6 +41,8 @@ WEB_AUDIO = {"aac", "mp3", "opus", "vorbis", "flac"}
 
 
 TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
+IMAGE_SUBS = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
+INTRO = re.compile(r"intro|opening|générique|generique|\bop\b|pré-?générique|recap", re.I)
 
 
 def norm_lang(code):
@@ -50,8 +52,8 @@ def norm_lang(code):
 
 def parse_probe(d):
     """Transforme la sortie JSON de ffprobe en pistes audio / sous-titres exploitables."""
-    r = {"v": 2, "ok": True, "dur": float(d.get("format", {}).get("duration") or 0), "vok": False,
-         "vcopy": False, "audio": [], "subs": []}
+    r = {"v": 3, "ok": True, "dur": float(d.get("format", {}).get("duration") or 0), "vok": False,
+         "vcopy": False, "audio": [], "subs": [], "chapters": []}
     na = ns = 0
     vdone = False
     for st in d.get("streams", []):
@@ -69,11 +71,25 @@ def parse_probe(d):
                                "label": f"{lang} · {CODECS.get(c, c.upper())} {CHANS.get(st.get('channels'), '')}".strip() + title})
             na += 1
         elif t == "subtitle":
-            if c in TEXT_SUBS:
-                r["subs"].append({"n": ns, "code": code, "forced": bool(disp.get("forced")),
+            if c in TEXT_SUBS or c in IMAGE_SUBS:
+                r["subs"].append({"n": ns, "code": code, "forced": bool(disp.get("forced")), "image": c in IMAGE_SUBS,
                                   "label": lang + (" (forcé)" if disp.get("forced") else "") + title})
             ns += 1
+    for ch in d.get("chapters") or []:
+        try:
+            r["chapters"].append({"start": float(ch["start_time"]), "end": float(ch["end_time"]),
+                                  "title": (ch.get("tags") or {}).get("title", "")})
+        except (KeyError, ValueError):
+            continue
     return r
+
+
+def intro_of(chapters):
+    """Le chapitre qui ressemble à un générique d'introduction, s'il y en a un."""
+    for ch in chapters:
+        if INTRO.search(ch.get("title", "")) and ch["end"] > ch["start"]:
+            return {"start": ch["start"], "end": ch["end"]}
+    return None
 
 
 def probe(i):
@@ -88,12 +104,12 @@ def probe(i):
             row = c.execute("SELECT * FROM item_probe WHERE item_id=?", (i,)).fetchone()
         fp = shutil.which("ffprobe")
         cached = json.loads(row["data"]) if row and row["mtime"] == st.st_mtime and row["size"] == st.st_size else None
-        if cached and (cached.get("v") == 2 or not fp):
+        if cached and (cached.get("v") == 3 or not fp):
             r = cached
         elif fp:
             try:
                 d = json.loads(subprocess.run([fp, "-v", "error", "-print_format", "json", "-show_streams",
-                                               "-show_format", p], capture_output=True, timeout=60).stdout)
+                                               "-show_format", "-show_chapters", p], capture_output=True, timeout=60).stdout)
                 r = parse_probe(d)
                 with db() as c:
                     c.execute("INSERT OR REPLACE INTO item_probe VALUES(?,?,?,?)",
@@ -130,18 +146,32 @@ def tracks(i):
         label = f.stem[len(p.stem):].strip(". _-") or "Sous-titres"
         subs.append({"label": label, "url": f"/sub/{i}/ext/{n}", "code": sub_code(label),
                      "forced": "forc" in label.lower()})
-    subs += [{"label": x["label"] + " (intégré)", "url": f"/sub/{i}/emb/{x['n']}", "code": x["code"],
-              "forced": x["forced"]} for x in r["subs"]]
+    subs += [{"label": x["label"] + (" (image, incrustée)" if x.get("image") else " (intégré)"), "n": x["n"],
+              "url": None if x.get("image") else f"/sub/{i}/emb/{x['n']}", "image": bool(x.get("image")),
+              "code": x["code"], "forced": x["forced"]} for x in r["subs"]]
     a = r["audio"]
     want_audio = next((x["n"] for x in a if x["code"] == lang), None)
     want_sub = None
     if a and want_audio is None:
-        want_sub = next((k for k, x in enumerate(subs) if x["code"] == lang and not x["forced"]), None)
+        want_sub = next((k for k, x in enumerate(subs) if x["code"] == lang and not x["forced"] and not x.get("image")), None)
     return jsonify(ok=r["ok"], ff=bool(shutil.which("ffmpeg")), dur=r["dur"], vok=r["vok"], audio=a, subs=subs,
                    default=next((x["n"] for x in a if x["default"]), 0),
                    container=p.suffix.lower() in (".mp4", ".m4v", ".mov", ".webm", ".mkv"),
                    want_audio=want_audio, want_sub=want_sub, missing=bool(a) and want_audio is None,
-                   lang_name=LANGS.get(lang, lang).lower())
+                   lang_name=LANGS.get(lang, lang).lower(), intro=intro_of(r.get("chapters", [])))
+
+
+def transcode_cmd(ff, path, r, a=0, t=0.0, mix="original", burn=None):
+    """Commande ffmpeg de conversion à la volée. `burn` : numéro d'un sous-titre image à incruster dans la vidéo."""
+    cmd = [ff, "-loglevel", "error"] + (["-ss", str(t)] if t > 0 else []) + ["-i", path]
+    if burn is not None:
+        cmd += ["-filter_complex", f"[0:v:0][0:s:{burn}]overlay[v]", "-map", "[v]", "-map", f"0:a:{a}?"]
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
+    else:
+        cmd += ["-map", "0:v:0", "-map", f"0:a:{a}?"]
+        cmd += ["-c:v", "copy"] if r["vcopy"] else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "aac", "-b:a", "192k"] + (["-ac", "2"] if mix == "stereo" else [])
+    return cmd + ["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]
 
 
 @app.get("/transcode/<int:i>")
@@ -149,13 +179,11 @@ def transcode(i):
     ff = shutil.which("ffmpeg")
     if not ff:
         abort(404)
-    r = probe(i)
-    a, t = request.args.get("a", 0, int), request.args.get("t", 0, float)
-    cmd = [ff, "-loglevel", "error"] + (["-ss", str(t)] if t > 0 else [])
-    cmd += ["-i", path_of(i), "-map", "0:v:0", "-map", f"0:a:{a}?"]
-    cmd += ["-c:v", "copy"] if r["vcopy"] else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
-    cmd += ["-c:a", "aac", "-b:a", "192k"] + (["-ac", "2"] if request.args.get("mix") == "stereo" else [])
-    cmd += ["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]
+    burn = request.args.get("burn", None, int)
+    if burn is not None and not 0 <= burn < 64:
+        abort(400)
+    cmd = transcode_cmd(ff, path_of(i), probe(i), request.args.get("a", 0, int), request.args.get("t", 0, float),
+                        request.args.get("mix", "original"), burn)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
 
     def gen():

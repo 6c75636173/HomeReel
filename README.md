@@ -2,17 +2,19 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.7.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
+Version actuelle : **1.8.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
 
 ## Fonctionnalités
 
 - Scan automatique de tes dossiers vidéo : reconnaissance du titre, de l'année, de la saison et de l'épisode
 - Jaquettes, résumés, genres, notes et images de fond récupérés sur [TMDB](https://www.themoviedb.org), puis conservés en local (fonctionne ensuite hors ligne)
-- Fiche détaillée au clic, avec noms, résumés et vignettes des épisodes
+- Fiche détaillée au clic : durée, réalisateur, distribution, titres proches déjà présents dans ta bibliothèque, noms, résumés et vignettes des épisodes
+- Un clic sur un acteur affiche tous ses titres de ta bibliothèque
 - Correction en un clic d'une mauvaise jaquette
 - Reprise de lecture, « vu / non vu », rangée « Continuer », épisode suivant automatique
 - Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
-- Lecteur intégré : choix de la langue audio, mixage stéréo, sous-titres externes (`.srt`) et intégrés aux `.mkv`
+- Lecteur intégré : langue audio, mixage stéréo, vitesse de lecture, saut de l'intro des séries, sous-titres externes (`.srt`) et intégrés aux `.mkv` (texte ou image)
+- Fluide même avec plusieurs milliers de films : les affiches s'affichent par paquets au fil du défilement
 - Affiches chargées au fil du défilement, en version légère : la page s'ouvre vite, même sur téléphone
 - Trois thèmes au choix (menu du profil) : Nuit de cinéma, Salle de projection, Verre dépoli
 - Sauvegarde quotidienne de la base (badges, profils, progression)
@@ -41,6 +43,10 @@ Captures prises avec une bibliothèque de démonstration (affiches générées, 
 <p align="center">
   <img src="docs/screenshots/serie.png" width="62%" alt="Fiche d'une série">
   <img src="docs/screenshots/mobile.png" width="22%" alt="Version mobile">
+</p>
+<p align="center">
+  <img src="docs/screenshots/fiche.png" width="62%" alt="Fiche d'un film">
+  <img src="docs/screenshots/lecteur.png" width="34%" alt="Lecteur">
 </p>
 <p align="center"><img src="docs/screenshots/profils.png" width="45%" alt="Écran Qui regarde ?"></p>
 
@@ -109,7 +115,13 @@ Le style est entièrement dans `static/style.css`, piloté par des variables : a
 
 ## Lecteur : commandes
 
-Quand le navigateur sait lire le film tel quel (le cas courant, y compris le son AC3 sur la plupart des navigateurs de PC, que HomeReel demande au navigateur), c'est le **lecteur natif** : barre complète, avance rapide, tout est instantané. Quand une conversion est nécessaire (son DTS, téléphone…), HomeReel affiche ses propres commandes : barre de position cliquable sur toute la durée, lecture / pause, volume, plein écran. Raccourcis, tant que le lecteur est ouvert : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes (plusieurs appuis de suite = un seul redémarrage de la conversion), **↑ ↓** volume, **F** plein écran, **M** muet.
+Quand le navigateur sait lire le film tel quel (le cas courant, y compris le son AC3 sur la plupart des navigateurs de PC, que HomeReel demande au navigateur), c'est le **lecteur natif** : barre complète, avance rapide, tout est instantané. Quand une conversion est nécessaire (son DTS, téléphone…), HomeReel affiche ses propres commandes : barre de position cliquable sur toute la durée, lecture / pause, volume, plein écran. Raccourcis, tant que le lecteur est ouvert : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes, **↑ ↓** volume, **[ ]** vitesse de lecture, **F** plein écran, **M** muet.
+
+**Avance rapide avec les flèches** : plusieurs appuis de suite (ou une touche maintenue) s'additionnent, avec le temps visé affiché à l'écran, puis un seul saut a lieu une fraction de seconde après la dernière pression. Pendant une conversion, un saut dans la partie déjà chargée est immédiat ; au-delà, la conversion redémarre à cet endroit pendant que la dernière image reste affichée (au lieu d'un écran noir).
+
+**Passer l'intro** : dans les réglages d'un épisode, « Début ici » puis « Fin ici » mémorisent l'intro de la série. Ensuite, un bouton « Passer l'intro » apparaît pendant l'intro de chaque épisode. Si le fichier contient un chapitre nommé « intro », « opening » ou « générique », il est utilisé automatiquement.
+
+Au prochain scan, les fiches déjà enregistrées sont complétées (durée, réalisateur, distribution, titres proches) avec une requête TMDB par film.
 
 ## Profils
 
@@ -122,6 +134,7 @@ Chaque profil a aussi une **langue audio préférée** (liste « Audio » en hau
 - **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Le lecteur a ses propres commandes : un clic sur la barre de position va à cet instant, y compris pendant une conversion (compter 1 à 2 secondes d'attente, le temps de relancer ffmpeg). Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
 - **Audio** : le lecteur liste les pistes du fichier (par exemple « Français · AC3 5.1 »). Changer de piste ou choisir le mixage stéréo lance une conversion ffmpeg à partir de l'endroit où tu en es. Il faut **ffmpeg et ffprobe** (installés ensemble).
 - **Sous-titres** : les `.srt` placés à côté de la vidéo (`Film.mkv`, `Film.fr.srt`) et les sous-titres texte intégrés aux `.mkv`, au choix dans le lecteur. L'extraction d'un sous-titre intégré peut prendre un moment la première fois.
+- **Sous-titres image** (DVD, Blu-ray) : ils sont listés avec la mention « image, incrustée ». Les choisir fait **incruster le texte dans la vidéo** par ffmpeg, ce qui oblige à ré-encoder l'image : c'est plus lourd pour le processeur, et ça redémarre la lecture. Ils ne sont jamais choisis automatiquement.
 - **DVD non convertis** : les `.iso` et les dossiers `VIDEO_TS` sont listés et s'ouvrent dans VLC (renseigne `vlc_path`).
 
 ## Comment ça marche
@@ -190,7 +203,8 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 
 - Les sagas TMDB ne couvrent pas tout un univers : c'est le rôle des badges personnels
 - Un film converti en direct n'a pas la barre native : la barre de HomeReel couvre toute la durée, mais un clic relance la conversion à cet endroit (1 à 2 secondes)
-- Sous-titres intégrés : seuls les formats texte sont gérés (pas les sous-titres image des DVD et Blu-ray, de type PGS)
+- Les sous-titres image (DVD, Blu-ray) ne peuvent qu'être incrustés dans la vidéo : conversion plus lourde, pas de réglage de taille ni de couleur
+- La reconnaissance automatique de l'intro n'existe pas : elle vient d'un chapitre du fichier ou de ce que tu enregistres
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
 ## Fichiers personnels (non versionnés)
