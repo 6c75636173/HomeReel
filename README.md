@@ -6,10 +6,10 @@ Version actuelle : **1.8.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English v
 
 ## Fonctionnalités
 
-- Scan automatique de tes dossiers vidéo : reconnaissance du titre, de l'année, de la saison et de l'épisode
+- Scan automatique de vos dossiers vidéo : reconnaissance du titre, de l'année, de la saison et de l'épisode
 - Jaquettes, résumés, genres, notes et images de fond récupérés sur [TMDB](https://www.themoviedb.org), puis conservés en local (fonctionne ensuite hors ligne)
-- Fiche détaillée au clic : durée, réalisateur, distribution, titres proches déjà présents dans ta bibliothèque, noms, résumés et vignettes des épisodes
-- Un clic sur un acteur affiche tous ses titres de ta bibliothèque
+- Fiche détaillée au clic : durée, réalisateur, distribution, titres proches déjà présents dans votre bibliothèque, noms, résumés et vignettes des épisodes
+- Un clic sur un acteur affiche tous ses titres de votre bibliothèque
 - Correction en un clic d'une mauvaise jaquette
 - Reprise de lecture, « vu / non vu », rangée « Continuer », épisode suivant automatique
 - Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
@@ -18,14 +18,14 @@ Version actuelle : **1.8.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English v
 - Affiches chargées au fil du défilement, en version légère : la page s'ouvre vite, même sur téléphone
 - Trois thèmes au choix (menu du profil) : Nuit de cinéma, Salle de projection, Verre dépoli
 - Sauvegarde quotidienne de la base (badges, profils, progression)
-- Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans ta langue, et un badge « VF » signale les films qui l'ont
+- Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans votre langue, et un badge « VF » signale les films qui l'ont
 - Page « Diagnostic » : erreurs de scan, films non reconnus, doublons et formats ignorés, avec correction film / série
 - Recherche qui comprend les accents, la ponctuation, le titre original, le nom du fichier et la saga : « star wars » trouve tout l'univers
 - **Badges** : regroupe les films d'un même univers (Star Wars, Moi, moche et méchant…), à la main ou en un clic depuis une recherche
 - Tri, filtre par genre
-- Lecture dans le navigateur (conversion ffmpeg si besoin) ou dans ton lecteur habituel
+- Lecture dans le navigateur (conversion ffmpeg si besoin) ou dans votre lecteur habituel
 - Accès depuis un téléphone ou une TV du réseau local
-- Aucun compte, aucun serveur externe : seules les requêtes TMDB sortent de ton PC
+- Aucun compte, aucun serveur externe : seules les requêtes TMDB sortent de votre PC
 
 ## Aperçu
 
@@ -59,7 +59,7 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 1. Installer [Python](https://www.python.org/downloads/) 3.10 ou plus, en cochant **« Add python.exe to PATH »**.
 2. Dans le dossier du projet, copier `config.example.json` en `config.json`.
 3. Créer un compte gratuit sur [themoviedb.org](https://www.themoviedb.org), récupérer la **clé d'API** (Paramètres, puis API) et la coller dans `config.json`.
-4. Dans `config.json`, remplacer `folders` par les dossiers qui contiennent tes vidéos, avec des `/` (par exemple `"E:/Films"`). Évite de pointer vers un disque entier : le scan serait long.
+4. Dans `config.json`, remplacez `folders` par les dossiers qui contiennent vos vidéos, avec des `/` (par exemple `"E:/Films"`). Évitez de pointer vers un disque entier : le scan serait trop long.
 5. Installer les dépendances, puis lancer :
    ```
    python -m pip install -r requirements.txt
@@ -67,7 +67,7 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
    ```
    Le navigateur s'ouvre sur http://127.0.0.1:5000.
 
-**Lancement en un double-clic** : crée un raccourci Windows (clic droit sur le bureau, Nouveau, Raccourci) avec l'emplacement `python "C:\chemin\vers\HomeReel\app.py"`, puis dans ses propriétés renseigne « Démarrer dans » avec le dossier du projet. Le fichier `HomeReel.bat` fait la même chose, mais Windows peut le bloquer s'il vient d'un téléchargement (voir Dépannage).
+**Lancement en un double-clic** : créez un raccourci Windows (clic droit sur le bureau, Nouveau, Raccourci) avec l'emplacement `python "C:\chemin\vers\HomeReel\app.py"`, puis renseignez « Démarrer dans » dans ses propriétés avec le dossier du projet. Le fichier `HomeReel.bat` fait la même chose, mais Windows peut le bloquer s'il vient d'un téléchargement (voir Dépannage).
 
 ## Options de `config.json`
 
@@ -83,25 +83,25 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 
 ## Accès depuis un téléphone ou une TV
 
-1. Dans `config.json`, mets `"host": "0.0.0.0"`, puis relance HomeReel. La console doit afficher `Running on all addresses (0.0.0.0)`.
-2. Trouve l'adresse du PC avec `ipconfig` : prends l'**adresse IPv4 de la carte Wi-Fi ou Ethernet réellement connectée** (par exemple `192.168.1.49`). Ignore les cartes virtuelles (VirtualBox, VPN…) sans passerelle.
+1. Dans `config.json`, mettez `"host": "0.0.0.0"`, puis relancez HomeReel. La console doit afficher `Running on all addresses (0.0.0.0)`.
+2. Trouvez l'adresse du PC avec `ipconfig` : prenez l'**adresse IPv4 de la carte Wi-Fi ou Ethernet réellement connectée** (par exemple `192.168.1.49`). Ignorez les cartes virtuelles (VirtualBox, VPN…) sans passerelle.
 3. Autorise le port dans le pare-feu, avec PowerShell lancé **en administrateur** :
    ```
    New-NetFirewallRule -DisplayName "HomeReel" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
    ```
-   La règle ne s'applique qu'aux réseaux classés **Privé** et aux appareils du même réseau. Vérifie avec `Get-NetConnectionProfile` que ton Wi-Fi est bien en `Private`.
-4. Sur le téléphone, connecté au **même Wi-Fi** (pas en 4G/5G, sans VPN, pas sur un réseau « invité »), ouvre `http://192.168.1.49:5000` avec l'adresse de ton PC. Choisis ton profil.
+   La règle ne s'applique qu'aux réseaux classés **Privé** et aux appareils du même réseau. Vérifiez avec `Get-NetConnectionProfile` que votre Wi-Fi est bien en `Private`.
+4. Sur le téléphone, connecté au **même Wi-Fi** (pas en 4G/5G, sans VPN, pas sur un réseau « invité »), ouvrez `http://192.168.1.49:5000` avec l'adresse de votre PC. Choisissez votre profil.
 
 À savoir :
-- `127.0.0.1` désigne toujours l'appareil sur lequel tu tapes l'adresse : sur un téléphone, il ne mène jamais au PC.
-- L'adresse du PC peut changer au redémarrage de la box. Refais `ipconfig` si le téléphone ne trouve plus rien.
-- Sans code, n'importe qui sur ton réseau peut ouvrir un profil : mets un code aux profils si des invités se connectent à ton Wi-Fi. La connexion reste en HTTP, le code n'est donc pas une vraie protection.
-- **N'expose jamais HomeReel sur internet** (pas de redirection de port sur ta box).
-- Sur le PC qui héberge HomeReel, « Ouvrir dans le lecteur du PC » lance ton lecteur habituel. Sur un téléphone, « Ouvrir dans un lecteur » propose VLC, MX Player, le menu des applications Android, ou de copier le lien (à coller dans « Flux réseau » d'un lecteur), grâce à un lien temporaire valable 6 heures. Ce mode lit tous les formats, pistes audio et sous-titres du fichier en plein écran, mais ne mémorise pas la progression.
+- `127.0.0.1` désigne toujours l'appareil sur lequel vous saisissez l'adresse : sur un téléphone, elle ne mène jamais au PC.
+- L'adresse du PC peut changer au redémarrage de la box. Exécutez à nouveau `ipconfig` si le téléphone ne trouve plus rien.
+- Sans code, n'importe qui sur votre réseau peut ouvrir un profil : ajoutez un code aux profils si des invités utilisent votre Wi-Fi. La connexion reste en HTTP, le code n'est donc pas une vraie protection.
+- **N'exposez jamais HomeReel sur internet** (pas de redirection de port sur votre box).
+- Sur le PC qui héberge HomeReel, « Ouvrir dans le lecteur du PC » lance votre lecteur habituel. Sur un téléphone, « Ouvrir dans un lecteur » propose VLC, MX Player, le menu des applications Android, ou de copier le lien (à coller dans « Flux réseau » d'un lecteur), grâce à un lien temporaire valable 6 heures. Ce mode lit tous les formats, pistes audio et sous-titres du fichier en plein écran, mais ne mémorise pas la progression.
 
 ## Interface et thèmes
 
-L'en-tête ne garde que l'essentiel : logo, **Films / Séries**, recherche (raccourci **/**), bouton **Filtres** (genre, tri, « seulement dans ma langue ») et ton **avatar**. L'avatar ouvre le menu du profil : langue audio préférée, thème, « Actualiser la bibliothèque », « Diagnostic », « Changer de profil ». En haut de la bibliothèque, un grand bandeau propose de **reprendre** le dernier film ou épisode en cours, suivi d'une rangée des autres.
+L'en-tête ne garde que l'essentiel : logo, **Films / Séries**, recherche (raccourci **/**), bouton **Filtres** (genre, tri, « seulement dans ma langue ») et votre **avatar**. L'avatar ouvre le menu du profil : langue audio préférée, thème, « Actualiser la bibliothèque », « Diagnostic », « Changer de profil ». En haut de la bibliothèque, un grand bandeau propose de **reprendre** le dernier film ou épisode en cours, suivi d'une rangée des autres.
 
 Trois thèmes, au choix dans le menu du profil (le choix est retenu sur chaque appareil) :
 
@@ -125,21 +125,21 @@ Au prochain scan, les fiches déjà enregistrées sont complétées (durée, ré
 
 ## Profils
 
-Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif (code oublié : `python app.py reset-pin NomDuProfil`, à lancer sur le PC), la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
+Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif (code oublié : `python app.py reset-pin NomDuProfil`, à lancer sur le PC), la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si vous venez de la version 1.1.0, votre progression existante est reprise par le premier profil créé.
 
-Chaque profil a aussi une **langue audio préférée** (liste « Audio » en haut). À l'ouverture d'un film, le lecteur choisit la piste dans cette langue si elle existe, sinon les sous-titres dans cette langue, sinon il te prévient. Un badge (« VF » pour le français) signale les films qui ont cette piste, et le filtre « Avec ma langue » les isole. Les pistes sont lues par ffprobe en arrière-plan après chaque scan, une seule fois par fichier.
+Chaque profil a aussi une **langue audio préférée** (liste « Audio » en haut). À l'ouverture d'un film, le lecteur choisit la piste dans cette langue si elle existe, sinon les sous-titres dans cette langue, sinon il vous prévient. Un badge (« VF » pour le français) signale les films qui ont cette piste, et le filtre « Avec ma langue » les isole. Les pistes sont lues par ffprobe en arrière-plan après chaque scan, une seule fois par fichier.
 
 ## Lecture
 
 - **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Le lecteur a ses propres commandes : un clic sur la barre de position va à cet instant, y compris pendant une conversion (compter 1 à 2 secondes d'attente, le temps de relancer ffmpeg). Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
-- **Audio** : le lecteur liste les pistes du fichier (par exemple « Français · AC3 5.1 »). Changer de piste ou choisir le mixage stéréo lance une conversion ffmpeg à partir de l'endroit où tu en es. Il faut **ffmpeg et ffprobe** (installés ensemble).
+- **Audio** : le lecteur liste les pistes du fichier (par exemple « Français · AC3 5.1 »). Changer de piste ou choisir le mixage stéréo lance une conversion ffmpeg à partir de l'endroit où vous vous trouvez. Il faut **ffmpeg et ffprobe** (installés ensemble).
 - **Sous-titres** : les `.srt` placés à côté de la vidéo (`Film.mkv`, `Film.fr.srt`) et les sous-titres texte intégrés aux `.mkv`, au choix dans le lecteur. L'extraction d'un sous-titre intégré peut prendre un moment la première fois.
 - **Sous-titres image** (DVD, Blu-ray) : ils sont listés avec la mention « image, incrustée ». Les choisir fait **incruster le texte dans la vidéo** par ffmpeg, ce qui oblige à ré-encoder l'image : c'est plus lourd pour le processeur, et ça redémarre la lecture. Ils ne sont jamais choisis automatiquement.
 - **DVD non convertis** : les `.iso` et les dossiers `VIDEO_TS` sont listés et s'ouvrent dans VLC (renseigne `vlc_path`).
 
 ## Comment ça marche
 
-1. **Scan** : HomeReel parcourt tes dossiers et devine titre, année, saison et épisode d'après les noms de fichiers.
+1. **Scan** : HomeReel parcourt vos dossiers et devine titre, année, saison et épisode d'après les noms de fichiers.
 2. **TMDB** : une seule requête par titre pour l'affiche et les informations, puis les images sont enregistrées dans `cache/`. Ensuite tout s'affiche hors ligne.
 3. **Affichage** : le texte en haut à droite indique l'avancement. Le bouton **Actualiser** relance le scan.
 
@@ -150,13 +150,13 @@ La recherche ignore les accents et la ponctuation et cherche dans le titre fran�
 Sous la barre du haut, des **badges** (en forme de pastilles) regroupent les films d'un même univers. Un clic filtre la liste, un second clic enlève le filtre. Il y en a de deux sortes :
 
 - **Les sagas TMDB**, ajoutées automatiquement (« Star Wars Collection »…). TMDB sépare parfois un univers en plusieurs sagas, par exemple les films des Minions et ceux de « Moi, moche et méchant ».
-- **Tes badges**, pour réunir ce que TMDB sépare. Deux façons de les créer :
-  1. Tape une recherche (par exemple `star wars`) : une barre propose « Ajouter ces films » à un badge, dont le nom est déjà rempli. Tous les résultats y entrent d'un coup.
-  2. Dans la fiche d'un film, tape un nom dans « Ajouter un badge… ». La croix d'un badge le retire de ce film.
+- **Vos badges**, pour réunir ce que TMDB sépare. Deux façons de les créer :
+  1. Saisissez une recherche (par exemple `star wars`) : une barre propose « Ajouter ces films » à un badge, dont le nom est déjà rempli. Tous les résultats y entrent d'un coup.
+  2. Dans la fiche d'un film, saisissez un nom dans « Ajouter un badge… ». La croix d'un badge le retire de ce film.
 
 Un film peut avoir plusieurs badges. Les badges sont partagés entre les profils. Si un badge ne contient plus aucun film, il disparaît.
 
-Si un dossier de ta configuration est introuvable (disque débranché), le scan ne supprime rien : la bibliothèque, les badges et la progression sont conservés, et le Diagnostic signale le dossier.
+Si un dossier de votre configuration est introuvable (disque débranché), le scan ne supprime rien : la bibliothèque, les badges et la progression sont conservés, et le Diagnostic signale le dossier.
 
 ## Diagnostic
 
@@ -175,7 +175,7 @@ Series/
 
 Plus les noms sont propres, plus la reconnaissance est fiable. Un fichier est classé comme **série** s'il porte un numéro de saison (`S01E02`, dossier `Saison 01`) ou si son chemin contient « Series », « Saison » ou « Episode » ; sinon c'est un film.
 
-Une série est identifiée par son **titre** : les années des dossiers (`1998`, `1999-2000`…) ne la séparent plus en plusieurs fiches. Mets le numéro de saison dans le nom des fichiers (`S02E05`) ou des dossiers (`Saison 02`).
+Une série est identifiée par son **titre** : les années des dossiers (`1998`, `1999-2000`…) ne la séparent plus en plusieurs fiches. Mettez le numéro de saison dans le nom des fichiers (`S02E05`) ou des dossiers (`Saison 02`).
 
 Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`, `.mpeg`, `.ts` et `.mts` (au-delà de 50 Mo), `.m2ts`, `.flv`, `.divx`, `.ogv`, `.3gp`, `.iso` et dossiers `VIDEO_TS`.
 
@@ -183,37 +183,37 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 
 | Problème | Solution |
 |---|---|
-| `pip` n'est pas reconnu | Python n'est pas dans le PATH. Réinstalle-le en cochant « Add python.exe to PATH », rouvre PowerShell, utilise `python -m pip` |
-| Windows bloque `HomeReel.bat` | Dans PowerShell, dans le dossier du projet : `Get-ChildItem -Recurse \| Unblock-File`, ou lance `python app.py` |
-| Aucune jaquette | Vérifie la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifie aussi que `cache/` se remplit |
-| Un film du disque n'apparaît pas | Ouvre « Diagnostic » : erreurs de scan, formats ignorés. Regarde aussi l'onglet Séries (un film peut y être classé par erreur) et clique sur « Actualiser » après un ajout |
-| Un film affiche l'affiche d'un autre | TMDB a pris le mauvais résultat (fréquent avec des titres comme « Episode VII »). Ouvre « Diagnostic », section « même fiche TMDB », puis « Corriger » ou « Ce n'est pas le bon ? » dans la fiche. Le nom du fichier est affiché sous le titre |
-| J'ai perdu mes badges ou ma progression | Arrête HomeReel, puis copie un fichier de `backups/` (le plus récent) à la place de `homereel.db` |
-| Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
-| Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
+| `pip` n'est pas reconnu | Python n'est pas dans le PATH. Réinstallez-le en cochant « Add python.exe to PATH », rouvrez PowerShell, utilisez `python -m pip` |
+| Windows bloque `HomeReel.bat` | Dans PowerShell, dans le dossier du projet : `Get-ChildItem -Recurse \| Unblock-File`, ou lancez `python app.py` |
+| Aucune jaquette | Vérifiez la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifiez aussi que `cache/` se remplit |
+| Un film du disque n'apparaît pas | Ouvrez « Diagnostic » : erreurs de scan, formats ignorés. Regardez aussi l'onglet Séries (un film peut y être classé par erreur) et cliquez sur « Actualiser » après un ajout |
+| Un film affiche l'affiche d'un autre | TMDB a pris le mauvais résultat (fréquent avec des titres comme « Episode VII »). Ouvrez « Diagnostic », section « même fiche TMDB », puis « Corriger » ou « Ce n'est pas le bon ? » dans la fiche. Le nom du fichier est affiché sous le titre |
+| Vous avez perdu vos badges ou votre progression | Arrêtez HomeReel, puis copiez un fichier de `backups/` (le plus récent) à la place de `homereel.db` |
+| Mauvaise jaquette | Ouvrez la fiche, cliquez sur « Ce n'est pas le bon ? » |
+| Le téléphone « tourne dans le vide » | Utilisez l'adresse IP du PC (jamais `127.0.0.1`), mettez `host` à `0.0.0.0`, créez la règle de pare-feu, vérifiez le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
 | Code de profil perdu | Sur le PC : `python app.py reset-pin NomDuProfil` supprime le code de ce profil |
-| La vidéo ne se lit pas | Installe ffmpeg, ou ouvre-la dans un lecteur externe (bouton « Ouvrir dans le lecteur… ») |
-| Pas de son sur le téléphone (volume grisé) | Le film a un son AC3 ou DTS que le navigateur du téléphone ne lit pas : installe ffmpeg sur le PC (conversion automatique en stéréo), ou ouvre-le dans VLC |
-| « Ouvrir dans un lecteur » n'ouvre que le navigateur | Aucune application du téléphone n'accepte les liens vidéo : installe VLC et choisis « VLC », ou utilise « Copier le lien » puis « Flux réseau » dans le lecteur |
+| La vidéo ne se lit pas | Installez ffmpeg, ou ouvrez-la dans un lecteur externe (bouton « Ouvrir dans le lecteur… ») |
+| Pas de son sur le téléphone (volume grisé) | Le film a un son AC3 ou DTS que le navigateur du téléphone ne lit pas : installez ffmpeg sur le PC (conversion automatique en stéréo), ou ouvrez-le dans VLC |
+| « Ouvrir dans un lecteur » n'ouvre que le navigateur | Aucune application du téléphone n'accepte les liens vidéo : installez VLC et choisissez « VLC », ou utilisez « Copier le lien » puis « Flux réseau » dans le lecteur |
 
-**Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. Lance l'application avec Python.
+**Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. Lancez l'application avec Python.
 
 ## Limites connues
 
 - Les sagas TMDB ne couvrent pas tout un univers : c'est le rôle des badges personnels
 - Un film converti en direct n'a pas la barre native : la barre de HomeReel couvre toute la durée, mais un clic relance la conversion à cet endroit (1 à 2 secondes)
 - Les sous-titres image (DVD, Blu-ray) ne peuvent qu'être incrustés dans la vidéo : conversion plus lourde, pas de réglage de taille ni de couleur
-- La reconnaissance automatique de l'intro n'existe pas : elle vient d'un chapitre du fichier ou de ce que tu enregistres
+- La reconnaissance automatique de l'intro n'existe pas : elle vient d'un chapitre du fichier ou de ce que vous définissez
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
 ## Fichiers personnels (non versionnés)
 
-`config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression) et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB.
+`config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression) et `cache/` sont ignorés par Git. Ne publiez jamais votre clé TMDB.
 
 ## Sauvegardes
 
-Une fois par jour, HomeReel copie `homereel.db` (bibliothèque, badges, profils, progression, corrections de jaquettes) dans `backups/` et garde les 5 dernières (`backups_keep`). Pour restaurer : arrête HomeReel, copie une sauvegarde à la place de `homereel.db`, relance.
+Une fois par jour, HomeReel copie `homereel.db` (bibliothèque, badges, profils, progression, corrections de jaquettes) dans `backups/` et garde les 5 dernières (`backups_keep`). Pour restaurer : arrêtez HomeReel, copiez une sauvegarde à la place de `homereel.db`, puis relancez l'application.
 
 ## Développement
 

@@ -100,7 +100,7 @@ Notes:
 ## Playback
 
 - **Formats**: when the browser can play a movie as is, the native player is used (full progress bar, instant seeking). That includes AC3 audio on most desktop browsers, which HomeReel asks the browser about. Otherwise HomeReel converts on the fly with ffmpeg: clicking the progress bar restarts the conversion at that point (1 to 2 seconds).
-- **Audio**: the player lists the file's tracks (for example "French · AC3 5.1"). Switching tracks or choosing the stereo downmix starts a conversion from where you are.
+- **Audio**: the player lists the file's tracks (for example "French · AC3 5.1"). Switching tracks or choosing the stereo downmix starts a conversion from the current playback position.
 - **Subtitles**: `.srt` files next to the video (`Movie.mkv`, `Movie.fr.srt`) and text subtitles embedded in `.mkv`. Extracting an embedded subtitle can take a moment the first time.
 - **Image subtitles** (DVD, Blu-ray): listed as "image, burned in". Choosing one makes ffmpeg **burn the text into the video**, which needs re-encoding: heavier on the processor, and playback restarts. They are never picked automatically.
 - **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders are listed and open in VLC (set `vlc_path`).
@@ -133,7 +133,7 @@ On the next scan, already saved pages are completed (runtime, director, cast, si
 
 At launch HomeReel shows "Who is watching?". The first profile is created from the PC; after that only the PC hosting HomeReel can add more. Each profile has its own progress, "Continue" row and watched marks. The code is optional (forgotten code: run `python app.py reset-pin ProfileName` on the PC); the session is kept for 30 days on the device; "Change profile" signs out.
 
-Each profile also has a **preferred audio language** ("Audio" list at the top). When opening a movie, the player picks the track in that language if it exists, otherwise subtitles in that language, otherwise it warns you. A badge ("VF" for French) flags movies that have it, and the "With my language" filter isolates them. Tracks are read by ffprobe in the background after each scan, once per file.
+Each profile also has a **preferred audio language** ("Audio" list at the top). When opening a movie, the player picks the track in that language if it exists, otherwise subtitles in that language, otherwise it displays a notification. A badge ("VF" for French) flags movies that have it, and the "With my language" filter isolates them. Tracks are read by ffprobe in the background after each scan, once per file.
 
 ## Search and badges
 
@@ -180,7 +180,7 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 | No posters | Check the TMDB key in `config.json`: the text at the top right says "missing" or "refused". Also check that `cache/` fills up |
 | A disk movie does not show up | Open "Diagnostic": scan errors, ignored formats. Also look in the Shows tab (a movie can be misclassified) and click "Refresh" after adding files |
 | A movie shows another movie's poster | TMDB picked the wrong result (common with titles like "Episode VII"). Open "Diagnostic", "same TMDB page" section, then "Fix" or "This isn't the right one?" on the page. The file name is shown under the title |
-| I lost my badges or progress | Stop HomeReel, copy the latest file from `backups/` over `homereel.db` |
+| You have lost your badges or progress | Stop HomeReel, copy the latest file from `backups/` over `homereel.db` |
 | Wrong poster | Open the page, click "This isn't the right one?" |
 | The phone "spins forever" | Use the PC IP address (never `127.0.0.1`), set `host` to `0.0.0.0`, create the firewall rule, check you are on the same Wi-Fi |
 | Cannot create a profile from the phone | Once the first profile exists, only the PC hosting HomeReel can add more |
@@ -196,7 +196,7 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 - TMDB collections do not cover a whole universe: that is what personal badges are for
 - A movie converted on the fly has no native bar: HomeReel's bar covers the whole duration, but a click restarts the conversion at that point (1 to 2 seconds)
 - Image subtitles (DVD, Blu-ray) can only be burned into the video: heavier conversion, no size or colour settings
-- There is no automatic intro detection: it comes from a file chapter or from what you record
+- There is no automatic intro detection: it comes from a file chapter or from your saved introduction settings
 - A ffmpeg conversion uses the processor; surround sound depends on the device (a phone downmixes it to stereo)
 - A profile code is not real protection: the connection stays plain HTTP on the local network
 
