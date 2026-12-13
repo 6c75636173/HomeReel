@@ -12,6 +12,8 @@ from guessit import guessit
 
 from .core import CFG, app, db, first, status
 from .tmdbapi import apply_tmdb, backfill_meta, fetch_episodes, fetch_meta
+from .art import purge_art
+from .videos import scan_videos
 from .media import probe
 
 
@@ -33,11 +35,23 @@ REPORT = {"at": "", "found": 0, "errors": [], "skipped": [], "missing": []}
 
 def find_media():
     out, skipped = [], []
+    video_roots = [Path(p) for p in CFG.get("video_folders", [])]
+
+    def in_video_folder(path):
+        for root in video_roots:
+            try:
+                path.relative_to(root)
+                return True
+            except ValueError:
+                continue
+        return False
+
     for folder in CFG["folders"]:
         root = Path(folder)
         if not root.exists():
             continue
         for d, dirs, files in os.walk(root):
+            dirs[:] = [name for name in dirs if not in_video_folder(Path(d) / name)]
             for x in list(dirs):
                 if x.upper() == "VIDEO_TS":  # DVD non converti : le film = le dossier parent
                     dirs.remove(x)
@@ -104,7 +118,7 @@ def scan_files():
     if not gone:
         merge_tv_keys()
     with db() as c:
-        known = {r["path"] for r in c.execute("SELECT path FROM items")}
+        known = {r["path"] for r in c.execute("SELECT i.path FROM items i LEFT JOIN meta m ON m.key=i.key WHERE COALESCE(m.kind, '') != 'video'")}
         over = {r["path"]: r["kind"] for r in c.execute("SELECT * FROM overrides")}
         for p in known - set(found):
             if any(p.startswith(r) for r in gone):  # disque débranché : on garde tout
@@ -125,6 +139,7 @@ def scan_files():
         c.execute("DELETE FROM intros WHERE key NOT IN (SELECT key FROM meta)")
         c.execute("DELETE FROM badges WHERE id NOT IN (SELECT badge_id FROM badge_items)")
     REPORT.update(at=time.strftime("%Y-%m-%d %H:%M:%S"), found=len(found), errors=errors, skipped=skipped[:200], missing=gone)
+    purge_art()
 
 
 def probe_all():
@@ -150,6 +165,7 @@ def run_scan(fn=None):
             fn()
         else:
             scan_files()
+            REPORT["missing"] = REPORT["missing"] + scan_videos()
             fetch_meta()
             backfill_meta()
             fetch_episodes()
@@ -184,7 +200,7 @@ def fix():
 def diagnostic():
     with db() as c:
         rows = c.execute("""SELECT i.id, i.path, i.key, i.season, i.episode, m.kind, m.title, m.year, m.tmdb_id
-                            FROM items i JOIN meta m ON m.key=i.key ORDER BY m.kind, m.title, i.season, i.episode""").fetchall()
+                            FROM items i JOIN meta m ON m.key=i.key WHERE m.kind != 'video' ORDER BY m.kind, m.title, i.season, i.episode""").fetchall()
     files = [dict(r, matched=r["tmdb_id"] is not None) for r in rows]
     groups = {}
     for f in files:

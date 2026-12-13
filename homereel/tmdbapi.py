@@ -68,7 +68,7 @@ def fetch_meta():
     if not key_ok():
         return
     with db() as c:
-        rows = c.execute("SELECT * FROM meta WHERE tmdb_id IS NULL AND locked=0").fetchall()
+        rows = c.execute("SELECT * FROM meta WHERE tmdb_id IS NULL AND locked=0 AND kind IN ('movie', 'tv')").fetchall()
     for i, r in enumerate(rows, 1):
         status["msg"] = f"Jaquettes {i}/{len(rows)} : {r['title']}"
         params = {"query": r["title"]}

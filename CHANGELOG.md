@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+- **Images personnelles** : ajout ou remplacement de l'affiche et de l'image de fond d'un film ou d'une série, de la vignette d'un épisode ; elles priment sur TMDB, ne sont jamais écrasées, et se rétablissent d'un clic (dossier `custom/`)
+- **Bibliothèque « Vidéos »** (onglet) pour les clips courts : dossiers `video_folders`, catégories en tuiles (un sous-dossier = une catégorie), catégories créées à la main (renommer, supprimer, image), vidéo rangée dans une catégorie depuis sa fiche, miniatures prises par ffmpeg ou choisies, recherche, même lecteur que les films
+- Les vidéos ne passent jamais par TMDB, par « Reprendre » ni par le diagnostic
+- Petites boîtes de saisie et messages intégrés à l'interface (plus de fenêtres du navigateur)
+
 ## 1.8.0
 - **Flèches du lecteur** : plusieurs appuis (ou une touche maintenue) s'additionnent avec le temps visé affiché, puis un seul saut a lieu ; pendant une conversion, un saut dans la partie déjà chargée est immédiat et la dernière image reste affichée pendant un redémarrage (fin de l'écran noir)
 - Fiche enrichie : durée, réalisateur (ou créateur), distribution, titres proches présents dans la bibliothèque ; un clic sur un acteur affiche tous ses titres ; les fiches existantes sont complétées au prochain scan

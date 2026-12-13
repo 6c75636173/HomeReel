@@ -4,13 +4,8 @@ from pathlib import Path
 
 from flask import abort, jsonify, request, send_file, send_from_directory, session
 
+from .art import art_map, serve_image
 from .core import CACHE, STATIC, app, db
-
-try:
-    from PIL import Image
-except ImportError:  # sans Pillow, les affiches sont servies en taille d'origine
-    Image = None
-
 
 @app.get("/")
 def index():
@@ -24,23 +19,7 @@ def assets(name):
 
 @app.get("/poster/<name>")
 def poster(name):
-    f = CACHE / Path(name).name
-    if not f.exists():
-        abort(404)
-    w = request.args.get("w", 0, int)
-    if w and Image and f.suffix.lower() in (".jpg", ".jpeg", ".png"):
-        w = max(80, min(w, 800))
-        thumb = CACHE / "thumbs" / f"{w}_{f.stem}.jpg"
-        if not thumb.exists():
-            try:
-                thumb.parent.mkdir(exist_ok=True)
-                with Image.open(f) as im:
-                    im.thumbnail((w, w * 3))
-                    im.convert("RGB").save(thumb, "JPEG", quality=82, optimize=True)
-            except Exception:
-                return send_file(f, max_age=86400)
-        f = thumb
-    return send_file(f, max_age=86400)
+    return serve_image(CACHE, name)
 
 
 @app.get("/api/library")
@@ -52,14 +31,24 @@ def library():
                          (session["pid"],)).fetchall()
         eps = {(r["key"], r["season"], r["episode"]): r for r in c.execute("SELECT * FROM episodes")}
         probes = {r["item_id"]: r["data"] for r in c.execute("SELECT item_id, data FROM item_probe")}
+        arts = art_map(c)
+        vcat = {r["key"]: r["category"] for r in c.execute("SELECT * FROM video_cat")}
+        manual = [r["name"] for r in c.execute("SELECT name FROM video_cats")]
         intros = {r["key"]: {"start": r["start"], "end": r["end"]} for r in c.execute("SELECT * FROM intros")}
         badges = {}
         for r in c.execute("SELECT b.name, i.key FROM badges b JOIN badge_items i ON i.badge_id=b.id"):
             badges.setdefault(r["key"], []).append(r["name"])
-    movies, shows, cont = {}, {}, []
+    movies, shows, cont, vids = {}, {}, [], []
     for it in rows:
         m = metas.get(it["key"])
         if not m:
+            continue
+        if m["kind"] == "video":
+            data = json.loads(probes[it["id"]]) if it["id"] in probes else {}
+            vids.append({"key": it["key"], "kind": "video", "title": m["title"], "item_id": it["id"], "added": it["id"],
+                         "pos": it["pos"] or 0, "seen": it["seen"] or 0, "label": Path(it["path"]).name, "ext_only": False,
+                         "category": vcat.get(it["key"], m["collection"] or ""), "dur": data.get("dur") or 0,
+                         "thumb": arts.get((it["key"], "vthumb", 0, 0)), "langs": None})
             continue
         langs = None
         if it["id"] in probes:
@@ -67,6 +56,9 @@ def library():
         pub = {k: m[k] for k in ("key", "title", "year", "overview", "poster", "backdrop", "genres", "vote", "orig", "collection", "tmdb_id",
                                                   "actors", "director", "runtime", "similar")}
         pub["added"] = it["id"]
+        pub["poster"] = arts.get((it["key"], "poster", 0, 0)) or pub["poster"]
+        pub["backdrop"] = arts.get((it["key"], "backdrop", 0, 0)) or pub["backdrop"]
+        pub["mine"] = {"poster": (it["key"], "poster", 0, 0) in arts, "backdrop": (it["key"], "backdrop", 0, 0) in arts}
         pub["badges"] = sorted(badges.get(it["key"], []))
         fp = Path(it["path"])
         base = {"item_id": it["id"], "pos": it["pos"] or 0, "seen": it["seen"] or 0, "langs": langs,
@@ -87,7 +79,9 @@ def library():
                 twin["versions"].append(base)
             else:
                 lst.append({**base, "episode": it["episode"], "name": e["name"] if e else "",
-                            "overview": e["overview"] if e else "", "still": e["still"] if e else "",
+                            "overview": e["overview"] if e else "",
+                            "still": arts.get((it["key"], "still", it["season"], it["episode"])) or (e["still"] if e else ""),
+                            "mine_still": (it["key"], "still", it["season"], it["episode"]) in arts,
                             "versions": [base]})
         if base["pos"] > 30 and not base["seen"]:
             cont.append({"key": it["key"], "item_id": it["id"], "pos": base["pos"], "dur": it["dur"] or 0,
@@ -102,7 +96,16 @@ def library():
         sh["langs"] = union([v for l in sh["seasons"].values() for e in l for v in e["versions"]])
     cont.sort(key=lambda x: x["at"], reverse=True)
     srt = lambda d: sorted(d.values(), key=lambda x: x["title"].lower())
-    return jsonify(movies=srt(movies), shows=srt(shows), cont=cont[:12])
+    groups = {}
+    for v in vids:
+        groups.setdefault(v["category"], []).append(v)
+    for name in manual:
+        groups.setdefault(name, [])
+    cats = [{"name": n, "count": len(vs), "cover": arts.get((n, "cat", 0, 0)), "thumb_id": vs[0]["item_id"] if vs else None,
+             "manual": n in manual} for n, vs in groups.items()]
+    cats.sort(key=lambda x: (x["name"] == "", x["name"].lower()))
+    vids.sort(key=lambda x: x["title"].lower())
+    return jsonify(movies=srt(movies), shows=srt(shows), cont=cont[:12], videos=vids, cats=cats)
 
 
 @app.post("/api/progress/<int:i>")

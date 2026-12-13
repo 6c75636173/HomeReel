@@ -2,7 +2,7 @@
 
 A **local** Plex / Jellyfin-style media library for browsing your movies and TV shows (ripped DVDs) as a grid of posters, without ever hunting for a file name.
 
-Current version: **1.8.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
+Current version: **1.9.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
 
 ## Preview
 
@@ -25,6 +25,10 @@ Screenshots taken with a demo library (generated posters, no real movies).
   <img src="docs/screenshots/fiche.png" width="62%" alt="Movie page">
   <img src="docs/screenshots/lecteur.png" width="34%" alt="Player">
 </p>
+<p align="center">
+  <img src="docs/screenshots/videos.png" width="48%" alt="Videos library: category tiles">
+  <img src="docs/screenshots/videos-categorie.png" width="48%" alt="A video category">
+</p>
 <p align="center"><img src="docs/screenshots/profils.png" width="45%" alt="Who is watching? screen"></p>
 
 ## Features
@@ -42,6 +46,8 @@ Screenshots taken with a demo library (generated posters, no real movies).
 - Preferred audio language per profile: the player picks the right track (or subtitles) and a "VF" badge flags movies that have it
 - Built-in player: audio language, stereo downmix, playback speed, skip intro on shows, external `.srt` and embedded subtitles (text or image)
 - Smooth even with thousands of movies: posters are added in batches as you scroll
+- **Personal images**: add your own poster, backdrop or episode image when there is none (or when you prefer yours)
+- **"Videos" library** for your short clips (YouTube-style), sorted into category tiles: Garry's Mod, Minecraft…
 - Search that ignores accents and punctuation and looks in the title, original title, file name, TMDB collection and badges
 - **Badges** to group a whole universe (Star Wars, Despicable Me…), by hand or in one click from a search
 - "Diagnostic" page: scan errors, unrecognised titles, duplicates, ignored formats, with movie / show correction
@@ -72,7 +78,8 @@ For ffmpeg features (audio track switching, conversion, embedded subtitles), ins
 | Option | Purpose |
 |---|---|
 | `tmdb_api_key` | TMDB API key (v3 key or v4 token) |
-| `folders` | Folders to scan |
+| `folders` | Folders to scan (movies and shows) |
+| `video_folders` | Folders of the Videos library (short clips). The first subfolder becomes the category |
 | `port` | Application port (5000 by default) |
 | `open_browser` | Open the browser at launch |
 | `vlc_path` | Path to VLC for "Open in the PC player" (default player otherwise) |
@@ -100,7 +107,7 @@ Notes:
 ## Playback
 
 - **Formats**: when the browser can play a movie as is, the native player is used (full progress bar, instant seeking). That includes AC3 audio on most desktop browsers, which HomeReel asks the browser about. Otherwise HomeReel converts on the fly with ffmpeg: clicking the progress bar restarts the conversion at that point (1 to 2 seconds).
-- **Audio**: the player lists the file's tracks (for example "French · AC3 5.1"). Switching tracks or choosing the stereo downmix starts a conversion from the current playback position.
+- **Audio**: the player lists the file's tracks (for example "French · AC3 5.1"). Switching tracks or choosing the stereo downmix starts a conversion from where you are.
 - **Subtitles**: `.srt` files next to the video (`Movie.mkv`, `Movie.fr.srt`) and text subtitles embedded in `.mkv`. Extracting an embedded subtitle can take a moment the first time.
 - **Image subtitles** (DVD, Blu-ray): listed as "image, burned in". Choosing one makes ffmpeg **burn the text into the video**, which needs re-encoding: heavier on the processor, and playback restarts. They are never picked automatically.
 - **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders are listed and open in VLC (set `vlc_path`).
@@ -133,7 +140,7 @@ On the next scan, already saved pages are completed (runtime, director, cast, si
 
 At launch HomeReel shows "Who is watching?". The first profile is created from the PC; after that only the PC hosting HomeReel can add more. Each profile has its own progress, "Continue" row and watched marks. The code is optional (forgotten code: run `python app.py reset-pin ProfileName` on the PC); the session is kept for 30 days on the device; "Change profile" signs out.
 
-Each profile also has a **preferred audio language** ("Audio" list at the top). When opening a movie, the player picks the track in that language if it exists, otherwise subtitles in that language, otherwise it displays a notification. A badge ("VF" for French) flags movies that have it, and the "With my language" filter isolates them. Tracks are read by ffprobe in the background after each scan, once per file.
+Each profile also has a **preferred audio language** ("Audio" list at the top). When opening a movie, the player picks the track in that language if it exists, otherwise subtitles in that language, otherwise it warns you. A badge ("VF" for French) flags movies that have it, and the "With my language" filter isolates them. Tracks are read by ffprobe in the background after each scan, once per file.
 
 ## Search and badges
 
@@ -148,11 +155,36 @@ A movie can have several badges. Badges are shared between profiles; an empty ba
 
 If a configured folder is missing (unplugged drive), the scan deletes nothing: library, badges and progress are kept and the Diagnostic flags the folder.
 
+## Personal images
+
+On a movie or show page, under the poster: **Add / Change poster**, **Add / Change backdrop**, and **Restore original images**. In the episode list, the 🖼 button on the right of each episode changes its thumbnail (↺ restores it). Pick an image file (JPEG, PNG, WebP… 10 MB maximum): HomeReel resizes it (poster 600 px, backdrop 1280 px, episode 480 px) and saves it in the `custom/` folder.
+
+A personal image takes priority over TMDB's and is never overwritten by an update. Handy for a title TMDB does not know: a page without a poster finally shows your tile. Images are deleted with the title when it leaves the library. **Remember to back up `custom/`**: it is not part of the database backups.
+
+## Videos library
+
+A third tab, **Videos**, for short clips that have nothing to do with TMDB: gameplay captures, downloaded YouTube videos, edits…
+
+1. In `config.json`, add `"video_folders": ["D:/Videos"]` (a list of folders).
+2. Sort the clips: **each subfolder becomes a category**, for example `D:/Videos/Garry's Mod/…` and `D:/Videos/Minecraft/…`. Files at the root go to "No category".
+3. Run "Refresh library" (avatar menu).
+
+The tab first shows **category tiles** with the number of videos. Click one to open it. You can also:
+
+- create a category with **+ New category**, rename or delete it (only categories created here can be renamed or deleted; folder-based ones follow the folder);
+- change a **category image** (otherwise it uses the thumbnail of its first video);
+- file a video into a category from its page ("Category" list), which takes priority over its folder, and change its **thumbnail** (by default a frame of the clip taken by ffmpeg, kept in `cache/vthumbs/`);
+- search across all videos with the search bar.
+
+Videos use the same player as movies (audio, speed, fullscreen, external player on a phone). They are never looked up on TMDB, do not appear in "Resume", and have no badges or diagnostic.
+
 ## Diagnostic
 
 The **Diagnostic** button shows what the last scan found: files that caused problems, ignored formats (`.vob`, `.rmvb`, `.asf`), movies split over several files (grouped as "versions"), different files showing the same TMDB page (often a wrong match) and titles not recognised on TMDB. For the latter, "It's a movie" or "It's a show" fixes the classification, and "Page" opens the page so you can pick the right poster.
 
 ## Backups
+
+The backup only contains the database. Your **personal images** live in the `custom/` folder: copy it separately from time to time.
 
 Once a day HomeReel copies `homereel.db` (library, badges, profiles, progress, poster corrections) into `backups/` and keeps the latest 5 (`backups_keep`). To restore: stop HomeReel, copy a backup over `homereel.db`, restart.
 
@@ -180,7 +212,7 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 | No posters | Check the TMDB key in `config.json`: the text at the top right says "missing" or "refused". Also check that `cache/` fills up |
 | A disk movie does not show up | Open "Diagnostic": scan errors, ignored formats. Also look in the Shows tab (a movie can be misclassified) and click "Refresh" after adding files |
 | A movie shows another movie's poster | TMDB picked the wrong result (common with titles like "Episode VII"). Open "Diagnostic", "same TMDB page" section, then "Fix" or "This isn't the right one?" on the page. The file name is shown under the title |
-| You have lost your badges or progress | Stop HomeReel, copy the latest file from `backups/` over `homereel.db` |
+| I lost my badges or progress | Stop HomeReel, copy the latest file from `backups/` over `homereel.db` |
 | Wrong poster | Open the page, click "This isn't the right one?" |
 | The phone "spins forever" | Use the PC IP address (never `127.0.0.1`), set `host` to `0.0.0.0`, create the firewall rule, check you are on the same Wi-Fi |
 | Cannot create a profile from the phone | Once the first profile exists, only the PC hosting HomeReel can add more |
@@ -196,7 +228,7 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 - TMDB collections do not cover a whole universe: that is what personal badges are for
 - A movie converted on the fly has no native bar: HomeReel's bar covers the whole duration, but a click restarts the conversion at that point (1 to 2 seconds)
 - Image subtitles (DVD, Blu-ray) can only be burned into the video: heavier conversion, no size or colour settings
-- There is no automatic intro detection: it comes from a file chapter or from your saved introduction settings
+- There is no automatic intro detection: it comes from a file chapter or from what you record
 - A ffmpeg conversion uses the processor; surround sound depends on the device (a phone downmixes it to stereo)
 - A profile code is not real protection: the connection stays plain HTTP on the local network
 
@@ -211,6 +243,8 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 | `homereel/profiles.py` | Profiles, codes, sessions, temporary links |
 | `homereel/library.py` | Library, posters, badges, progress |
 | `homereel/media.py` | Tracks, subtitles, conversion |
+| `homereel/art.py` | Personal images and image serving |
+| `homereel/videos.py` | Videos library: scan, categories, thumbnails |
 | `homereel/backup.py` | Daily backup |
 | `static/index.html` | Interface: page structure |
 | `static/style.css` | Interface: styles and three themes |
@@ -235,7 +269,7 @@ Tests cover the scan, profiles, progress, temporary links, subtitles, tracks, ba
 
 ## Personal files (not versioned)
 
-`config.json` (API key, paths), `secret.key` (session key), `homereel.db` (library, profiles, progress), `backups/` and `cache/` are ignored by Git. Never publish your TMDB key.
+`config.json` (API key, paths), `secret.key` (session key), `homereel.db` (library, profiles, progress), `custom/` (your personal images), `backups/` and `cache/` are ignored by Git. Never publish your TMDB key.
 
 ## Credits
 

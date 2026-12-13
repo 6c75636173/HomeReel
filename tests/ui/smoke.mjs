@@ -86,6 +86,21 @@ try {
   assert.equal(cards().length, 5);
   ok('badge créé en un clic depuis la recherche, puis utilisé comme filtre');
 
+  // Images personnelles : une affiche ajoutée à un film qui n'en a pas
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const inc = (await (await w.fetch('/api/library')).json()).movies.find(m => m.title === 'Inception');
+  const fd = new FormData();
+  fd.append('kind', 'poster'); fd.append('key', inc.key); fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png');
+  assert.equal((await fetch(base + '/api/art', { method: 'POST', body: fd, headers: { cookie } })).status, 200);
+  await w.load();
+  assert.match($$('#grid .card').find(c => c.title === 'Inception').querySelector('img').getAttribute('src'), /^\/custom\//);
+  click($$('#grid .card').find(c => c.title === 'Inception'));
+  await waitFor(() => !$('#ov').hidden && $('#panel .arttools'), 'outils d’images');
+  assert.match($('#panel .arttools').textContent, /Changer l’affiche/);
+  assert.match($('#panel .arttools').textContent, /Rétablir les images d’origine/);
+  click($('#close'));
+  ok('affiche personnelle : ajoutée, affichée dans la grille, outils de la fiche');
+
   // Thèmes, menus
   click($('#avatar-btn'));
   assert.equal($('#menu').hidden, false);
@@ -150,6 +165,7 @@ try {
   click($('#grid .card'));
   await waitFor(() => $$('#panel .ep').length === 2, 'liste des épisodes');
   assert.equal($$('#panel .pill').length, 1);
+  assert.ok($$('#panel .ep .ep-img').length >= 2, 'bouton image des épisodes');
   click($$('#panel .ep')[0]);
   await waitFor(() => $('#panel .pl video'), 'lecteur');
   assert.ok($('#panel').classList.contains('playing'));
@@ -174,6 +190,40 @@ try {
   ok('réglages du lecteur : vitesse (touche ]) et enregistrement de l’intro de la série');
   click($('#close'));
   click($('#t-movies'));
+
+  // Bibliothèque Vidéos : catégories en tuiles, clips, création de catégorie
+  click($('#t-videos'));
+  const tiles = () => $$('#grid .ctile').map(t => t.title);
+  assert.deepEqual(tiles(), ['Toutes les vidéos', 'Garry’s Mod'.replace('’', "'"), 'Minecraft', 'Sans catégorie']);
+  click($$('#grid .ctile').find(t => t.title === 'Minecraft'));
+  assert.equal($$('#grid .vcard').length, 2);
+  assert.match($('#vbar').textContent, /Minecraft/);
+  click($('#grid .vcard'));
+  await waitFor(() => !$('#ov').hidden && $('#panel select[title="Catégorie"]'), 'fiche vidéo');
+  assert.ok($('#panel').classList.contains('single'));
+  click($$('#panel .btn.primary').find(b => /Lecture/.test(b.textContent)));
+  await waitFor(() => $('#panel .pl video'), 'lecteur de vidéo');
+  click($('#close'));
+  click($$('#vbar .btn').find(b => /Catégories/.test(b.textContent)));
+  click($$('#vbar .btn').find(b => /Nouvelle catégorie/.test(b.textContent)));
+  assert.equal($('#dlg').hidden, false);
+  $('#dlg-in').value = 'Humour';
+  $('#dlg-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await waitFor(() => tiles().includes('Humour'), 'nouvelle catégorie');
+  click($$('#grid .ctile').find(t => t.title === 'Sans catégorie'));
+  click($('#grid .vcard'));
+  await waitFor(() => $('#panel select[title="Catégorie"]'), 'fiche de la vidéo sans catégorie');
+  const sel = $('#panel select[title="Catégorie"]');
+  sel.value = 'Humour'; sel.dispatchEvent(new w.Event('change'));
+  let cat = '';
+  for (let k = 0; k < 40 && cat !== 'Humour'; k++) { cat = (await (await w.fetch('/api/library')).json()).videos.find(v => v.title === 'Divers').category; await sleep(100); }
+  assert.equal(cat, 'Humour');
+  click($('#close'));
+  await typeQ('redstone');
+  assert.equal($$('#grid .vcard').length, 1);
+  await typeQ('');
+  click($('#t-movies'));
+  ok('onglet Vidéos : catégories en tuiles, clip lu, nouvelle catégorie, vidéo rangée, recherche');
 
   // Diagnostic
   click($('#avatar-btn'));

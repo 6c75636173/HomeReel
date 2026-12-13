@@ -4,7 +4,7 @@ import sys
 import threading
 import webbrowser
 
-from homereel import library, media, profiles, scan, tmdbapi  # noqa: F401  (chaque module enregistre ses routes)
+from homereel import art, library, media, profiles, scan, tmdbapi, videos  # noqa: F401  (chaque module enregistre ses routes)
 from homereel.backup import backup_loop
 from homereel.core import CACHE, CFG, app, init
 from homereel.profiles import reset_pin

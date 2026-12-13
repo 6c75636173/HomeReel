@@ -22,7 +22,7 @@ const fmt = s => {
   return (hh ? hh + ':' + p(m) : m) + ':' + p(x);
 };
 const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const hay = it => it._h || (it._h = norm([it.title, it.orig, it.collection, ...(it.badges || []), it.actors, it.director, ...(it.versions || []).map(v => v.label)].join(' ')));
+const hay = it => it._h || (it._h = norm([it.title, it.orig, it.collection, ...(it.badges || []), it.actors, it.director, it.category, ...(it.versions || []).map(v => v.label)].join(' ')));
 const match = (it, q) => norm(q).split(' ').every(w => !w || hay(it).includes(w));
 const SORTS = {
   az: (a, b) => a.title.localeCompare(b.title),
@@ -33,15 +33,17 @@ const SORTS = {
 const debounce = (fn, ms) => { let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); }; };
 const runtimeText = m => !m ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
 const MOBILE = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const imgUrl = (name, small) => (name.startsWith('custom/') ? '/' + name : '/poster/' + name) + (small ? '?w=300' : '');
 const art = (it, small) => it.poster
-  ? h('img', { src: '/poster/' + it.poster + (small ? '?w=300' : ''), alt: it.title, loading: 'lazy', decoding: 'async' })
+  ? h('img', { src: imgUrl(it.poster, small), alt: it.title, loading: 'lazy', decoding: 'async' })
   : h('div', { class: 'fb' }, it.title);
 
 /* ================= État ================= */
-let lib = { movies: [], shows: [], cont: [] }, tab = 'movies', idx = {}, ME = { local: false, lang: 'fre' }, badge = '';
+let lib = { movies: [], shows: [], cont: [], videos: [], cats: [] }, tab = 'movies', idx = {}, ME = { local: false, lang: 'fre' }, badge = '', vcat = null;
 
 function reindex() {
   idx = {};
+  for (const v of lib.videos || []) { v.versions = [v]; idx[v.item_id] = v; }
   for (const m of lib.movies) { m.versions[0] = m; for (const v of m.versions) idx[v.item_id] = v; }
   for (const s of lib.shows) for (const [n, l] of Object.entries(s.seasons)) for (const e of l) {
     e.versions[0] = e;
@@ -105,6 +107,9 @@ const epLabel = x => {
 };
 
 function render() {
+  $('#q').placeholder = tab === 'videos' ? 'Rechercher une vidéo…' : 'Rechercher un titre, une saga…';
+  if (tab === 'videos') { renderVideos(); return; }
+  $('#vbar').hidden = true; $('#grid').className = 'grid';
   const q = $('#q').value.trim(), all = lib[tab];
   const gs = $('#genre'), cur = gs.value;
   const genres = [...new Set(all.flatMap(i => (i.genres || '').split(', ').filter(Boolean)))].sort();
@@ -188,7 +193,7 @@ function renderHero(browsing) {
   el.replaceChildren();
   if (!browsing || !it) { el.hidden = true; return; }
   el.hidden = false;
-  el.style.backgroundImage = it.backdrop ? `url(/poster/${it.backdrop})` : '';
+  el.style.backgroundImage = it.backdrop ? `url(${imgUrl(it.backdrop)})` : '';
   el.append(h('div', { class: 'hero-in' },
     h('span', { class: 'eyebrow' }, 'Reprendre'),
     h('h1', {}, it.title),
@@ -207,7 +212,7 @@ function renderRail(browsing) {
       const it = everything().find(e => e.key === x.key);
       if (!it) continue;
       const b = h('button', { class: 'wide', title: it.title },
-        it.backdrop ? h('img', { src: '/poster/' + it.backdrop, alt: '', loading: 'lazy', decoding: 'async' }) : art(it, 1),
+        it.backdrop ? h('img', { src: imgUrl(it.backdrop), alt: '', loading: 'lazy', decoding: 'async' }) : art(it, 1),
         h('span', { class: 't' }, it.title, h('small', {}, epLabel(x))),
         h('div', { class: 'bar' }, h('i', { style: `width:${pct(x)}%` })));
       b.onclick = () => openCard(it, x.item_id);
@@ -219,12 +224,13 @@ function renderRail(browsing) {
 
 /* ================= Fiche ================= */
 function openCard(it, autoId) {
+  const isVideo = it.kind === 'video';
   const p = $('#panel'), box = info(it), poster = h('div', { class: 'poster' }, art(it));
-  p.className = ''; p.style.cssText = '';
-  p.style.backgroundImage = it.backdrop ? `linear-gradient(rgba(10,10,14,.66),rgba(10,10,14,.92)),url(/poster/${it.backdrop})` : '';
-  p.replaceChildren(poster, box);
+  p.className = isVideo ? 'single' : ''; p.style.cssText = '';
+  p.style.backgroundImage = it.backdrop ? `linear-gradient(rgba(10,10,14,.66),rgba(10,10,14,.92)),url(${imgUrl(it.backdrop)})` : '';
+  p.replaceChildren(...(isVideo ? [box] : [h('div', { class: 'left' }, poster, artTools(it)), box]));
   showOv();
-  const img = $('img', poster);
+  const img = isVideo ? null : $('img', poster);
   if (img && document.documentElement.dataset.theme === 'verre') {
     const go = () => accentFrom(img);
     img.complete && img.naturalWidth ? go() : img.addEventListener('load', go);
@@ -271,13 +277,14 @@ function badgeRow(it) {
 const lab = (text, el) => { const l = h('label', {}, text, el); l.hidden = !!el.hidden; return l; };
 
 function info(it) {
-  const isMovie = !!it.item_id;
+  const isMovie = !!it.item_id, isVideo = it.kind === 'video';
   const box = h('div', { id: 'info' },
     h('h2', { class: 'f-title' }, it.title),
-    h('div', { class: 'f-meta' }, [it.year, runtimeText(it.runtime), it.genres, it.vote ? '★ ' + it.vote.toFixed(1) : ''].filter(Boolean).join(' · ')),
+    h('div', { class: 'f-meta' }, isVideo ? [it.dur ? fmt(it.dur) : '', it.category || 'Sans catégorie'].filter(Boolean).join(' · ') : [it.year, runtimeText(it.runtime), it.genres, it.vote ? '★ ' + it.vote.toFixed(1) : ''].filter(Boolean).join(' · ')),
     it.director ? h('div', { class: 'f-meta' }, (isMovie ? 'De ' : 'Créée par ') + it.director) : '',
     isMovie && it.label ? h('div', { class: 'f-file' }, it.label) : '',
-    h('p', { class: 'f-ov' }, it.overview || 'Pas de résumé.'));
+    isVideo ? '' : h('p', { class: 'f-ov' }, it.overview || 'Pas de résumé.'));
+  if (isVideo) box.append(videoTools(it));
   const cast = (it.actors || '').split(', ').filter(Boolean).slice(0, 10);
   if (cast.length) box.append(h('div', { class: 'row people' }, h('span', { class: 'small' }, 'Avec'),
     ...cast.map(n => h('button', { class: 'chip', title: 'Tous les titres avec ' + n, onclick: () => searchFor(n) }, n))));
@@ -399,7 +406,7 @@ function info(it) {
     seek.onchange = () => { drag = false; seekTo(+seek.value); };
     const nudge = (d, repeat) => {
       const now = Date.now();
-      if (repeat && now - lastNudge < 400) return;   // touche maintenue : un pas toutes les 400 ms
+      if (repeat && now - lastNudge < 120) return;   // touche maintenue : un pas toutes les 120 ms
       lastNudge = now;
       tgt = Math.max(0, Math.min((tgt ?? abs()) + d, total() || 1e9));
       flash(`${d > 0 ? '▶▶' : '◀◀'} ${fmt(tgt)}`);
@@ -417,8 +424,8 @@ function info(it) {
       const el = ev.target, k = ev.key;
       if (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'range') || (el.tagName === 'BUTTON' && (k === ' ' || k === 'Enter'))) return;
       if (k === ' ' || k === 'k') toggle();
-      else if (k === 'ArrowRight') nudge(5, ev.repeat);
-      else if (k === 'ArrowLeft') nudge(-5, ev.repeat);
+      else if (k === 'ArrowRight') nudge(10, ev.repeat);
+      else if (k === 'ArrowLeft') nudge(-10, ev.repeat);
       else if (k === 'ArrowUp') vol.value = v.volume = Math.min(1, v.volume + .1);
       else if (k === 'ArrowDown') vol.value = v.volume = Math.max(0, v.volume - .1);
       else if (k === ']') speed(1);
@@ -480,8 +487,15 @@ function info(it) {
       $$('.pill', pills).forEach(p => p.classList.toggle('on', p.dataset.s === cs));
       list.replaceChildren(...it.seasons[cs].map(e => {
         const r = h('button', { class: 'ep' + (e.seen ? ' seen' : ''), 'data-id': e.item_id },
-          e.still ? h('img', { src: '/poster/' + e.still, alt: '', loading: 'lazy' }) : h('span', { class: 'noimg' }),
-          h('span', {}, h('b', {}, `${e.episode ?? '?'}. ${e.name || 'Épisode ' + e.episode}${e.seen ? ' ✓' : ''}`), h('small', {}, e.overview || '')));
+          e.still ? h('img', { src: imgUrl(e.still), alt: '', loading: 'lazy' }) : h('span', { class: 'noimg' }),
+          h('span', {}, h('b', {}, `${e.episode ?? '?'}. ${e.name || 'Épisode ' + e.episode}${e.seen ? ' ✓' : ''}`), h('small', {}, e.overview || '')),
+          h('span', { class: 'ep-img', role: 'button', title: 'Changer l’image de cet épisode', onclick: ev => {
+            ev.stopPropagation();
+            chooseImage(async f => { if (await sendArt({ kind: 'still', key: it.key, season: e.season, episode: e.episode }, f)) reopen(it.key); });
+          } }, '🖼'),
+          ...(e.mine_still ? [h('span', { class: 'ep-img', role: 'button', title: 'Rétablir l’image d’origine', onclick: async ev => {
+            ev.stopPropagation(); await removeArt({ kind: 'still', key: it.key, season: e.season, episode: e.episode }); reopen(it.key);
+          } }, '↺')] : []));
         r.onclick = () => pick(e);
         return r;
       }));
@@ -497,6 +511,8 @@ function info(it) {
     box.append(h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => pick(firstUnseen()) }, '▶ Lecture')), pills, player, list);
     box.start = id => pick(idx[id]);
   }
+
+  if (isVideo) return box;
 
   /* Corriger la fiche : cherche le bon titre sur TMDB */
   const res = h('div', { class: 'res' }), inp = h('input', { type: 'search', value: it.title });
@@ -519,6 +535,161 @@ function info(it) {
   box.append(badgeRow(it));
   box.append(h('div', { class: 'row' }, h('button', { class: 'link', onclick: () => { fx.hidden = !fx.hidden; } }, 'Corriger la fiche (ce n’est pas le bon film)')), fx);
   return box;
+}
+
+/* ================= Images personnelles ================= */
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200);
+}
+function dialog({ title, text = '', input = null, ok = 'Valider' }) {   // boîte de saisie ou de confirmation
+  return new Promise(resolve => {
+    const dlg = $('#dlg'), form = $('#dlg-form'), inp = $('#dlg-in');
+    $('#dlg-t').textContent = title; $('#dlg-x').textContent = text; $('#dlg-x').hidden = !text;
+    inp.hidden = input === null; inp.value = input ?? ''; $('#dlg-ok').textContent = ok;
+    dlg.hidden = false;
+    (input === null ? $('#dlg-ok') : inp).focus();
+    const done = v => { dlg.hidden = true; form.onsubmit = null; $('#dlg-no').onclick = null; dlg.onclick = null; resolve(v); };
+    form.onsubmit = e => { e.preventDefault(); done(input === null ? true : (inp.value.trim() || null)); };
+    $('#dlg-no').onclick = () => done(null);
+    dlg.onclick = e => { if (e.target === dlg) done(null); };
+  });
+}
+function chooseImage(cb) {
+  const i = h('input', { type: 'file', accept: 'image/*' });
+  i.onchange = () => { if (i.files[0]) cb(i.files[0]); };
+  i.click();
+}
+async function sendArt(fields, file) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  fd.append('file', file);
+  const r = await fetch('/api/art', { method: 'POST', body: fd });
+  if (!r.ok) {
+    let m = 'Image refusée.';
+    try { m = (await r.json()).error || m; } catch (e) { /* page d'erreur du serveur */ }
+    toast(m);
+    return false;
+  }
+  toast('Image enregistrée.');
+  return true;
+}
+async function removeArt(fields) { await post('/api/art/remove', fields); toast('Image d’origine rétablie.'); }
+async function reopen(key) {   // recharge la bibliothèque puis rouvre la fiche avec les nouvelles images
+  await load();
+  const e = everything().find(x => x.key === key);
+  closeP();
+  if (e) openCard(e);
+}
+function artTools(it) {
+  const row = h('div', { class: 'arttools' });
+  const ask = kind => chooseImage(async f => { if (await sendArt({ kind, key: it.key }, f)) reopen(it.key); });
+  row.append(h('button', { class: 'link', onclick: () => ask('poster') }, it.poster ? 'Changer l’affiche' : 'Ajouter une affiche'),
+    h('button', { class: 'link', onclick: () => ask('backdrop') }, it.backdrop ? 'Changer l’image de fond' : 'Ajouter une image de fond'));
+  if (it.mine && (it.mine.poster || it.mine.backdrop)) {
+    row.append(h('button', { class: 'link', onclick: async () => {
+      for (const k of ['poster', 'backdrop']) if (it.mine[k]) await removeArt({ kind: k, key: it.key });
+      reopen(it.key);
+    } }, 'Rétablir les images d’origine'));
+  }
+  return row;
+}
+
+/* ================= Vidéos : catégories et clips ================= */
+const catLabel = n => n === '*' ? 'Toutes les vidéos' : n === '' ? 'Sans catégorie' : n;
+const videoCover = v => v.thumb ? imgUrl(v.thumb, 1) : '/vthumb/' + v.item_id;
+function withFallback(img, label) { img.onerror = () => img.replaceWith(h('div', { class: 'fb' }, label)); return img; }
+function videoCard(v) {
+  const b = h('button', { class: 'vcard', title: v.title },
+    withFallback(h('img', { src: videoCover(v), alt: '', loading: 'lazy', decoding: 'async' }), ''), h('span', { class: 't' }, v.title));
+  if (v.dur) b.append(h('span', { class: 'dur' }, fmt(v.dur)));
+  if (v.seen) b.append(h('span', { class: 'ok' }, '✓'));
+  b.onclick = () => openCard(v);
+  return b;
+}
+function catTile(c) {
+  const src = c.cover ? imgUrl(c.cover, 1) : c.thumb_id ? '/vthumb/' + c.thumb_id : null;
+  const b = h('button', { class: 'ctile', title: catLabel(c.name) },
+    src ? withFallback(h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }), '') : h('div', { class: 'fb' }),
+    h('span', { class: 't' }, catLabel(c.name), h('small', {}, `${c.count} vidéo${c.count > 1 ? 's' : ''}`)));
+  b.onclick = () => { vcat = c.name; render(); };
+  return b;
+}
+async function createCat() {
+  const name = await dialog({ title: 'Nouvelle catégorie', text: 'Par exemple « Garry’s Mod » ou « Minecraft ».', input: '', ok: 'Créer' });
+  if (!name) return;
+  await post('/api/cats', { name });
+  await load();
+}
+function renderVideos() {
+  for (const s of ['#hero', '#rail-sec', '#chips', '#bulk']) $(s).hidden = true;
+  $('#filters-dot').hidden = true;
+  const q = $('#q').value.trim(), g = $('#grid'), bar = $('#vbar');
+  g.className = 'grid vgrid'; g.replaceChildren(); bar.replaceChildren(); bar.hidden = false;
+  const addNew = h('button', { class: 'btn', onclick: createCat }, '+ Nouvelle catégorie');
+  const empty = t => g.append(h('p', { class: 'empty' }, t));
+  if (q) {
+    const list = lib.videos.filter(v => match(v, q));
+    bar.append(h('h2', { class: 'sec2' }, `${list.length} vidéo${list.length > 1 ? 's' : ''} trouvée${list.length > 1 ? 's' : ''}`));
+    if (!list.length) empty('Aucun résultat.');
+    list.forEach(v => g.append(videoCard(v)));
+    return;
+  }
+  if (vcat === null) {
+    bar.append(h('h2', { class: 'sec2' }, 'Vidéos'), addNew);
+    if (!lib.videos.length && !lib.cats.length) {
+      bar.hidden = false;
+      empty('Aucune vidéo pour l’instant : ajoute `video_folders` dans config.json (par exemple ["D:/Videos"], avec un sous-dossier par catégorie), puis choisis « Actualiser la bibliothèque » dans le menu du profil. Tu peux aussi créer des catégories avec le bouton ci-dessus.');
+      return;
+    }
+    g.append(catTile({ name: '*', count: lib.videos.length, thumb_id: lib.videos[0]?.item_id, cover: null }));
+    lib.cats.forEach(c => g.append(catTile(c)));
+    return;
+  }
+  const cinfo = lib.cats.find(c => c.name === vcat), list = vcat === '*' ? lib.videos : lib.videos.filter(v => v.category === vcat);
+  bar.append(h('button', { class: 'btn ghost', onclick: () => { vcat = null; render(); } }, '← Catégories'), h('h2', { class: 'sec2' }, catLabel(vcat)));
+  if (cinfo) {
+    bar.append(h('button', { class: 'btn ghost', onclick: () => chooseImage(async f => { if (await sendArt({ kind: 'cat', key: vcat }, f)) load(); }) }, cinfo.cover ? 'Changer l’image' : 'Image de la catégorie'));
+    if (cinfo.cover) bar.append(h('button', { class: 'btn ghost', onclick: async () => { await removeArt({ kind: 'cat', key: vcat }); load(); } }, 'Image d’origine'));
+    if (cinfo.manual) {
+      bar.append(h('button', { class: 'btn ghost', onclick: async () => {
+        const n = await dialog({ title: 'Renommer la catégorie', input: vcat, ok: 'Renommer' });
+        if (!n || n === vcat) return;
+        const r = await post('/api/cats/rename', { name: vcat, new: n });
+        if (!r.ok) { toast((await r.json()).error || 'Impossible de renommer.'); return; }
+        vcat = n; load();
+      } }, 'Renommer'), h('button', { class: 'btn ghost', onclick: async () => {
+        if (!await dialog({ title: `Supprimer « ${vcat} » ?`, text: 'Les vidéos reviennent dans leur catégorie d’origine ou dans « Sans catégorie ». Aucun fichier n’est supprimé.', ok: 'Supprimer' })) return;
+        await post('/api/cats/delete', { name: vcat });
+        vcat = null; load();
+      } }, 'Supprimer'));
+    }
+  }
+  if (!list.length) empty('Aucune vidéo dans cette catégorie : ouvre une vidéo et choisis cette catégorie dans la fiche.');
+  list.forEach(v => g.append(videoCard(v)));
+}
+function videoTools(it) {
+  const sel = h('select', { title: 'Catégorie' }, h('option', { value: '' }, 'Sans catégorie'),
+    ...lib.cats.filter(c => c.name).map(c => h('option', { value: c.name }, c.name)), h('option', { value: '__new' }, '＋ Nouvelle catégorie…'));
+  sel.value = it.category || '';
+  sel.onchange = async () => {
+    let v = sel.value;
+    if (v === '__new') {
+      v = await dialog({ title: 'Nouvelle catégorie', input: '', ok: 'Créer' });
+      if (!v) { sel.value = it.category || ''; return; }
+      await post('/api/cats', { name: v });
+    }
+    await post('/api/video/category', { key: it.key, category: v });
+    await load();
+    const fresh = lib.videos.find(x => x.key === it.key);
+    it.category = fresh ? fresh.category : v;
+    toast('Catégorie enregistrée.');
+  };
+  const row = h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Catégorie', sel),
+    h('button', { class: 'btn ghost', onclick: () => chooseImage(async f => { if (await sendArt({ kind: 'vthumb', key: it.key }, f)) { await load(); toast('Miniature enregistrée.'); } }) }, 'Changer la miniature'));
+  if (it.thumb) row.append(h('button', { class: 'btn ghost', onclick: async () => { await removeArt({ kind: 'vthumb', key: it.key }); it.thumb = null; load(); } }, 'Miniature d’origine'));
+  return row;
 }
 
 /* ================= Ouvrir dans un lecteur externe ================= */
@@ -622,7 +793,7 @@ async function poll() {
 
 /* ================= Branchements ================= */
 function wire() {
-  $$('.tabs button').forEach(b => { b.onclick = () => { tab = b.id.slice(2); badge = ''; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); }; });
+  $$('.tabs button').forEach(b => { b.onclick = () => { tab = b.id.slice(2); badge = ''; vcat = null; $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); render(); }; });
   $('#q').oninput = debounce(render, 140);
   for (const s of ['#genre', '#sort', '#lf']) $(s).oninput = render;
   $('#filters-btn').onclick = () => togglePop('#filters');
@@ -635,7 +806,7 @@ function wire() {
   $('#ov').onclick = e => { if (e.target.id === 'ov') closeP(); };
   document.addEventListener('click', e => { if (!e.target.closest('.pop, #filters-btn, #avatar-btn')) closePops(); });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (POPS.some(s => !$(s).hidden)) closePops(); else closeP(); }
+    if (e.key === 'Escape') { if (!$('#dlg').hidden) $('#dlg-no').click(); else if (POPS.some(s => !$(s).hidden)) closePops(); else closeP(); }
     else if (e.key === '/' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) && $('#ov').hidden && !$('#app').hidden) { e.preventDefault(); $('#q').focus(); }
   });
 }

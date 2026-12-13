@@ -18,14 +18,20 @@ for rel in ["Films/Gladiator (2000).mkv", "Films/Inception (2010).mkv", "Films/S
     f = media / rel
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(b"x" * 100)
-(home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)]}))
+vids = tmp / "videos"
+for rel in ["Garry's Mod/Prop hunt.mp4", "Minecraft/Base secrète.mp4", "Minecraft/Redstone.mp4", "Divers.mp4"]:
+    f = vids / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(b"x" * 100)
+(home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)], "video_folders": [str(vids)]}))
 os.environ["HOMEREEL_HOME"] = str(home)
 
-from homereel import core, library, media as _media, profiles, scan, tmdbapi  # noqa: E402,F401
+from homereel import art, core, library, media as _media, profiles, scan, tmdbapi, videos  # noqa: E402,F401
 from PIL import Image  # noqa: E402
 
 core.init()
 scan.scan_files()
+videos.scan_videos()
 Image.new("RGB", (500, 750), (150, 40, 60)).save(core.CACHE / "movie_1.jpg")
 Image.new("RGB", (780, 439), (40, 60, 150)).save(core.CACHE / "movie_1_bg.jpg")
 with core.db() as c:

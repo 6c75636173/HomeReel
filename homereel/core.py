@@ -34,9 +34,12 @@ CACHE = BASE / "cache"
 
 
 CACHE.mkdir(exist_ok=True)
+CUSTOM = BASE / "custom"          # images personnelles : à ne pas supprimer
+VTHUMBS = CACHE / "vthumbs"       # vignettes des vidéos (recréées au besoin)
 
 
 app = Flask("homereel", static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = 12 * 2**20
 
 
 status = {"running": False, "msg": ""}
@@ -67,6 +70,10 @@ def init():
         CREATE TABLE IF NOT EXISTS badges(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE);
         CREATE TABLE IF NOT EXISTS badge_items(badge_id INTEGER, key TEXT, PRIMARY KEY(badge_id, key));
         CREATE TABLE IF NOT EXISTS intros(key TEXT PRIMARY KEY, start REAL, end REAL);
+        CREATE TABLE IF NOT EXISTS custom_art(key TEXT, kind TEXT, season INTEGER, episode INTEGER, file TEXT,
+            PRIMARY KEY(key, kind, season, episode));
+        CREATE TABLE IF NOT EXISTS video_cats(name TEXT PRIMARY KEY COLLATE NOCASE);
+        CREATE TABLE IF NOT EXISTS video_cat(key TEXT PRIMARY KEY, category TEXT);
         """)
         for stmt in ("ALTER TABLE profiles ADD COLUMN lang TEXT DEFAULT 'fre'",
                      "ALTER TABLE meta ADD COLUMN orig TEXT", "ALTER TABLE meta ADD COLUMN collection TEXT",

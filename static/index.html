@@ -19,6 +19,7 @@
       <nav class="tabs" aria-label="Catégories">
         <button id="t-movies" class="on">Films</button>
         <button id="t-shows">Séries</button>
+        <button id="t-videos">Vidéos</button>
       </nav>
       <label class="search">
         <span class="sr">Rechercher</span>
@@ -75,6 +76,7 @@
       <div id="chips" hidden></div>
       <div id="bulk" hidden></div>
       <datalist id="bnames"></datalist>
+      <div id="vbar" hidden></div>
       <div id="grid" class="grid"></div>
     </main>
   </div>
@@ -84,6 +86,20 @@
     <div id="panel" role="dialog" aria-modal="true"></div>
     <button class="x" id="close" aria-label="Fermer">×</button>
   </div>
+
+  <!-- Petite boîte de saisie / confirmation (rempli par app.js) -->
+  <div id="dlg" hidden>
+    <form id="dlg-form">
+      <h2 id="dlg-t"></h2>
+      <p id="dlg-x" class="small"></p>
+      <input type="text" id="dlg-in" maxlength="40" autocomplete="off">
+      <div class="row">
+        <button class="btn primary" id="dlg-ok" type="submit">Valider</button>
+        <button class="btn" id="dlg-no" type="button">Annuler</button>
+      </div>
+    </form>
+  </div>
+  <div id="toast" hidden></div>
 
   <script src="/static/app.js"></script>
 </body>

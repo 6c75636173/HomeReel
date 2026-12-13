@@ -68,15 +68,22 @@ def hr(tmp_path, monkeypatch):
     (media / "Films/Gladiator (2000).fr.srt").write_text("1\n00:00:10,000 --> 00:00:12,500\nBonjour\n", encoding="utf-8")
     home = tmp_path / "home"
     home.mkdir()
-    (home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)]}))
+    videos = tmp_path / "videos"
+    for rel in ["Garry's Mod/Prop Hunt entre amis.mp4", "Minecraft/Base secrète.mp4", "Minecraft/Redstone_01.mp4", "Divers.mp4"]:
+        f = videos / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x" * 100)
+    (home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)], "video_folders": [str(videos)]}))
     monkeypatch.setenv("HOMEREEL_HOME", str(home))
     for name in [n for n in sys.modules if n == "homereel" or n.startswith("homereel.")]:
         del sys.modules[name]
-    mods = [importlib.import_module(f"homereel.{n}") for n in ("core", "tmdbapi", "scan", "profiles", "library", "media", "backup")]
+    mods = [importlib.import_module(f"homereel.{n}") for n in ("core", "tmdbapi", "scan", "profiles", "library", "media", "backup", "art", "videos")]
     fac = Facade(mods)
     fac.init()
     fac.scan_files()
+    fac.scan_videos()
     fac.MEDIA = media
+    fac.VIDEOS = videos
     return fac
 
 
@@ -473,3 +480,181 @@ def test_burned_in_subtitles_force_a_re_encode(hr):
     assert "copy" in plain and "overlay" not in " ".join(plain) and plain[plain.index("-ss") + 1] == "30"
     burnt = hr.transcode_cmd("ffmpeg", "film.mkv", {"vcopy": True}, burn=2)
     assert "[0:v:0][0:s:2]overlay[v]" in burnt and "copy" not in burnt and "libx264" in burnt
+
+
+# ---------- images personnelles ----------
+def png(w=800, h=1200, color=(200, 40, 40)):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def upload(c, data=None, **fields):
+    return c.post("/api/art", data={**fields, "file": (io.BytesIO(png() if data is None else data), "image.png")},
+                  content_type="multipart/form-data")
+
+
+def lib_of(c):
+    return c.get("/api/library").get_json()
+
+
+def test_custom_poster_replaces_and_survives_tmdb(hr, monkeypatch):
+    from PIL import Image
+    c = login(hr)
+    m = movie(c, "Inception")
+    r = upload(c, kind="poster", key=m["key"])
+    assert r.status_code == 200
+    f = r.get_json()["file"]
+    assert f.startswith("custom/")
+    m2 = movie(c, "Inception")
+    assert m2["poster"] == f and m2["mine"]["poster"] is True
+    served = c.get("/" + f)
+    assert served.status_code == 200 and Image.open(io.BytesIO(served.data)).width == 600   # redimensionnée
+    assert Image.open(io.BytesIO(c.get(f"/{f}?w=200").data)).width == 200
+    _fake_tmdb(hr, monkeypatch)
+    hr.apply_tmdb(m["key"], "movie", 1)                                  # une mise à jour TMDB ne l'écrase pas
+    assert movie(c, "Rogue One")["poster"] == f
+    c.post("/api/art/remove", json={"kind": "poster", "key": m["key"]})
+    assert movie(c, "Rogue One")["mine"]["poster"] is False
+    assert not (hr.CUSTOM / f.split("/")[1]).exists()
+
+
+def test_new_upload_replaces_the_previous_file(hr):
+    c = login(hr)
+    key = movie(c, "Inception")["key"]
+    first = upload(c, kind="backdrop", key=key).get_json()["file"]
+    second = upload(c, kind="backdrop", key=key).get_json()["file"]
+    assert first != second and not (hr.CUSTOM / first.split("/")[1]).exists() and (hr.CUSTOM / second.split("/")[1]).exists()
+
+
+def test_bad_images_are_refused(hr):
+    c = login(hr)
+    key = movie(c, "Inception")["key"]
+    assert upload(c, data=b"ceci n'est pas une image", kind="poster", key=key).status_code == 400
+    assert upload(c, kind="poster", key="movie:inconnu:").status_code == 404
+    assert upload(c, kind="n_importe_quoi", key=key).status_code == 400
+    assert upload(c, data=b"x" * (10 * 2**20 + 10), kind="poster", key=key).status_code == 413
+    assert c.get("/custom/inexistant.jpg").status_code == 404
+
+
+def test_episode_image_can_be_replaced(hr):
+    c = login(hr)
+    show = lib_of(c)["shows"][0]
+    ep = show["seasons"]["1"][0]
+    r = upload(c, kind="still", key=show["key"], season=1, episode=ep["episode"])
+    assert r.status_code == 200
+    eps = lib_of(c)["shows"][0]["seasons"]["1"]
+    assert eps[0]["still"] == r.get_json()["file"] and eps[0]["mine_still"] is True and eps[1]["mine_still"] is False
+    c.post("/api/art/remove", json={"kind": "still", "key": show["key"], "season": 1, "episode": ep["episode"]})
+    assert lib_of(c)["shows"][0]["seasons"]["1"][0]["mine_still"] is False
+
+
+def test_images_of_deleted_titles_are_purged(hr):
+    hr.CUSTOM.mkdir(exist_ok=True)
+    for name in ("orphelin.jpg", "couverture.jpg"):
+        (hr.CUSTOM / name).write_bytes(b"x")
+    with hr.db() as db:
+        db.execute("INSERT INTO custom_art VALUES('movie:disparu:', 'poster', 0, 0, 'orphelin.jpg')")
+        db.execute("INSERT INTO custom_art VALUES('Ma catégorie', 'cat', 0, 0, 'couverture.jpg')")
+    hr.purge_art()
+    assert not (hr.CUSTOM / "orphelin.jpg").exists() and (hr.CUSTOM / "couverture.jpg").exists()
+
+
+# ---------- bibliothèque Vidéos ----------
+def test_videos_are_grouped_by_folder_and_kept_apart(hr):
+    c = login(hr)
+    lib = lib_of(c)
+    assert sorted(v["title"] for v in lib["videos"]) == ["Base secrète", "Divers", "Prop Hunt entre amis", "Redstone 01"]
+    cats = {x["name"]: x for x in lib["cats"]}
+    assert set(cats) == {"Garry's Mod", "Minecraft", ""} and cats["Minecraft"]["count"] == 2 and cats["Minecraft"]["manual"] is False
+    assert not any("Redstone" in m["title"] for m in lib["movies"] + lib["shows"])
+    assert all(f["kind"] != "video" for f in c.get("/api/diagnostic").get_json()["unmatched"])
+    vid = next(v for v in lib["videos"] if v["title"] == "Divers")
+    c.post(f"/api/progress/{vid['item_id']}", json={"pos": 100, "dur": 200})
+    assert all(x["key"] != vid["key"] for x in lib_of(c)["cont"])           # pas dans « à reprendre »
+
+
+def test_video_categories_can_be_created_renamed_and_deleted(hr):
+    c = login(hr)
+    key = next(v["key"] for v in lib_of(c)["videos"] if v["title"] == "Divers")
+    cat = lambda: next(v["category"] for v in lib_of(c)["videos"] if v["key"] == key)
+    assert c.post("/api/cats", json={"name": "Humour"}).status_code == 200
+    assert {"name": "Humour", "count": 0, "cover": None, "thumb_id": None, "manual": True} in lib_of(c)["cats"]
+    c.post("/api/video/category", json={"key": key, "category": "humour"})        # la casse est ignorée
+    assert cat() == "Humour"
+    assert c.post("/api/cats/rename", json={"name": "Humour", "new": "Drôle"}).status_code == 200 and cat() == "Drôle"
+    c.post("/api/cats", json={"name": "Autre"})
+    assert c.post("/api/cats/rename", json={"name": "Autre", "new": "drôle"}).status_code == 409
+    c.post("/api/video/category", json={"key": key, "category": "minecraft"})     # vers une catégorie de dossier
+    assert cat() == "Minecraft"
+    c.post("/api/video/category", json={"key": key, "category": "Drôle"})
+    assert c.post("/api/cats/delete", json={"name": "Drôle"}).status_code == 200 and cat() == ""
+    assert c.post("/api/cats/delete", json={"name": "Minecraft"}).status_code == 404   # un dossier ne se supprime pas ici
+    c.post("/api/video/category", json={"key": key, "category": ""})
+
+
+def test_category_cover_follows_a_rename_and_goes_with_a_delete(hr):
+    c = login(hr)
+    c.post("/api/cats", json={"name": "Humour"})
+    f = upload(c, kind="cat", key="Humour").get_json()["file"]
+    cover = lambda n: next(x["cover"] for x in lib_of(c)["cats"] if x["name"] == n)
+    assert cover("Humour") == f
+    c.post("/api/cats/rename", json={"name": "Humour", "new": "Drôle"})
+    assert cover("Drôle") == f
+    c.post("/api/cats/delete", json={"name": "Drôle"})
+    assert not (hr.CUSTOM / f.split("/")[1]).exists()
+
+
+def test_video_scan_is_independent_and_safe(hr):
+    c = login(hr)
+    count = lambda: len(lib_of(c)["videos"])
+    assert count() == 4
+    hr.scan_files()                                            # le scan des films ne touche pas aux vidéos
+    assert count() == 4
+    hr.VIDEOS.rename(hr.VIDEOS.with_name("videos_off"))        # disque débranché : on garde tout
+    assert hr.scan_videos() and count() == 4
+    hr.VIDEOS.with_name("videos_off").rename(hr.VIDEOS)
+    (hr.VIDEOS / "Divers.mp4").unlink()
+    hr.scan_videos()
+    assert sorted(v["title"] for v in lib_of(c)["videos"]) == ["Base secrète", "Prop Hunt entre amis", "Redstone 01"]
+
+
+def test_overlapping_video_root_is_not_scanned_as_movies(hr):
+    c = login(hr)
+    nested = hr.MEDIA / "Videos"
+    nested.mkdir()
+    clip = nested / "Super Clip.mp4"
+    clip.write_bytes(b"x" * 100)
+    hr.CFG["video_folders"] = [str(nested)]
+    hr.CFG["folders"] = [str(hr.MEDIA)]
+
+    hr.scan_files()
+    hr.scan_videos()
+
+    lib = lib_of(c)
+    assert any(v["title"] == "Super Clip" for v in lib["videos"])
+    assert not any(m["title"] == "Super Clip" for m in lib["movies"])
+
+
+def test_videos_are_never_searched_on_tmdb(hr, monkeypatch):
+    seen = []
+    hr.CFG["tmdb_api_key"] = "x" * 32
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: seen.append(p.get("query")) or {"results": []})
+    hr.fetch_meta()
+    assert seen and not any(q in ("Divers", "Redstone 01", "Base secrète") for q in seen)
+
+
+@needs_ffmpeg
+def test_video_thumbnail_comes_from_the_video_and_can_be_replaced(hr):
+    c = login(hr)
+    clip = hr.VIDEOS / "Minecraft/Base secrète.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=10",
+                    "-pix_fmt", "yuv420p", str(clip)], check=True)
+    v = next(v for v in lib_of(c)["videos"] if v["title"] == "Base secrète")
+    r = c.get(f"/vthumb/{v['item_id']}")
+    assert r.status_code == 200 and r.data[:2] == b"\xff\xd8"
+    other = next(v for v in lib_of(c)["videos"] if v["title"] == "Divers")          # fichier illisible : 404, sans planter
+    assert c.get(f"/vthumb/{other['item_id']}").status_code == 404
+    up = upload(c, kind="vthumb", key=v["key"]).get_json()["file"]
+    assert next(x for x in lib_of(c)["videos"] if x["key"] == v["key"])["thumb"] == up
