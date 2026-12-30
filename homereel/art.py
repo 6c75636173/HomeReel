@@ -1,16 +1,15 @@
 """Images personnelles (affiches, fonds, vignettes d'épisodes, miniatures de vidéos, couvertures de catégories)."""
 import io
 import secrets
+from importlib.util import find_spec
 from pathlib import Path
 
 from flask import abort, jsonify, request, send_file
 
-from .core import CACHE, CUSTOM, app, db
+from .core import CACHE, CUSTOM, Lazy, app, db
 
-try:
-    from PIL import Image, ImageOps
-except ImportError:  # sans Pillow : pas d'ajout d'images, affiches servies en taille d'origine
-    Image = ImageOps = None
+# sans Pillow : pas d'ajout d'images, affiches servies en taille d'origine
+Image, ImageOps = (Lazy("PIL.Image"), Lazy("PIL.ImageOps")) if find_spec("PIL") else (None, None)
 
 KINDS = {"poster": 600, "backdrop": 1280, "still": 480, "vthumb": 480, "cat": 640}   # largeur maximale enregistrée
 MAX_UPLOAD = 10 * 2**20

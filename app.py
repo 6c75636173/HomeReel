@@ -1,30 +1,34 @@
-"""Point d'entrée : python app.py"""
-import shutil
+"""Point d'entrée en console : python app.py. Pour l'application de bureau : HomeReel.pyw."""
 import sys
 import threading
 import webbrowser
+from pathlib import Path
 
-from homereel import art, library, media, profiles, scan, tmdbapi, videos  # noqa: F401  (chaque module enregistre ses routes)
-from homereel.backup import backup_loop
-from homereel.core import CACHE, CFG, app, init
+from homereel.backup import restore
+from homereel.core import CFG, init
 from homereel.profiles import reset_pin
-from homereel.scan import run_scan
+from homereel.server import serve, start
 
 
 def main():
-    init()
+    if len(sys.argv) == 3 and sys.argv[1] == "restore":
+        print(restore(Path(sys.argv[2])))
+        return
     if len(sys.argv) == 3 and sys.argv[1] == "reset-pin":
+        init()
         print("Code supprimé." if reset_pin(sys.argv[2]) else "Profil introuvable.")
         return
     host, port = CFG.get("host", "127.0.0.1"), CFG.get("port", 5000)
+    print(f"HomeReel : http://127.0.0.1:{port}  (Ctrl+C pour arrêter)")
     if host != "127.0.0.1":
         print("HomeReel est ouvert au réseau local : donne un code à tes profils.")
-    shutil.rmtree(CACHE / "prepared", ignore_errors=True)  # reliquat de la 1.6.0 : libère l'espace
-    threading.Thread(target=backup_loop, daemon=True).start()
-    threading.Thread(target=run_scan, daemon=True).start()
+    start()
     if CFG.get("open_browser", True):
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
-    app.run(host=host, port=port, threaded=True)
+    try:
+        serve(host, port)
+    except OSError as e:
+        print(f"Impossible d'ouvrir le port {port} : HomeReel est peut-être déjà lancé. ({e})")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 python -m pip install -q -r requirements.txt pyinstaller
-python -m PyInstaller --onefile --name HomeReel --add-data "static;static" --collect-all guessit --collect-all babelfish --collect-all rebulk app.py
+python -m PyInstaller --noconsole --onedir --name HomeReel --icon static\icon.ico --add-data "static;static" --collect-all guessit --collect-all babelfish --collect-all rebulk HomeReel.pyw
 echo.
-echo HomeReel.exe est dans le dossier dist. Place config.json a cote de l'exe.
+echo HomeReel.exe est dans dist\HomeReel.
 pause

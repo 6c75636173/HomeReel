@@ -1,4 +1,7 @@
-flask
-requests
-guessit
-pillow
+flask>=3.0,<4
+requests>=2.31,<3
+guessit>=3.8,<5
+pillow>=10,<14
+waitress>=3.0,<4
+psutil>=5.9,<8
+watchdog>=4,<7

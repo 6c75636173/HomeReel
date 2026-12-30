@@ -1,10 +1,18 @@
 {
-  "tmdb_api_key": "COLLE_TA_CLE_ICI",
-  "folders": ["D:/Films", "D:/Series"],
+  "tmdb_api_key": "d48a23a8d68521e9fe223b530cde2899e05309c11103f9b5340cb37ae59f6cf0",
+  "folders": [
+    "D:/Films",
+    "D:/Series"
+  ],
   "video_folders": [],
   "port": 5000,
   "open_browser": true,
   "vlc_path": "",
   "host": "127.0.0.1",
-  "backups_keep": 5
+  "backups_keep": 5,
+  "watch_folders": true,
+  "encoder": "auto",
+  "max_transcodes": 2,
+  "opensubtitles_key": "",
+  "on_close": "auto"
 }

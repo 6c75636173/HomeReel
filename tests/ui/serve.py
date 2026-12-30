@@ -1,5 +1,6 @@
 """Lance HomeReel sur un port libre avec une petite bibliothèque factice (pour les tests de l'interface)."""
 import json
+import logging
 import os
 import socket
 import sys
@@ -26,7 +27,7 @@ for rel in ["Garry's Mod/Prop hunt.mp4", "Minecraft/Base secrète.mp4", "Minecra
 (home / "config.json").write_text(json.dumps({"tmdb_api_key": "COLLE_TA_CLE_ICI", "folders": [str(media)], "video_folders": [str(vids)]}))
 os.environ["HOMEREEL_HOME"] = str(home)
 
-from homereel import art, core, library, media as _media, profiles, scan, tmdbapi, videos  # noqa: E402,F401
+from homereel import art, core, hls, library, media as _media, profiles, scan, settings, subs, tmdbapi, videos  # noqa: E402,F401
 from PIL import Image  # noqa: E402
 
 core.init()
@@ -47,4 +48,5 @@ with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
 print(f"READY http://127.0.0.1:{port}", flush=True)
+logging.getLogger("werkzeug").setLevel(logging.ERROR)
 core.app.run(host="127.0.0.1", port=port, threaded=True, use_reloader=False)

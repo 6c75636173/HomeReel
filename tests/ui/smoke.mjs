@@ -55,7 +55,7 @@ try {
   assert.match($('#login').textContent, /Qui regarde/);
   click($('#login .prof'));                                  // « Ajouter un profil »
   type($('#login input[type=text]'), 'Testeur');
-  click($('#login .btn.primary'));
+  $('#login form').dispatchEvent(new w.Event('submit', { cancelable: true, bubbles: true }));
   await waitFor(() => !$('#app').hidden && $$('#grid .card').length, 'grille de films');
   assert.equal($('#avatar-btn').textContent, 'T');
   ok('création du profil et affichage de la bibliothèque');
@@ -95,22 +95,22 @@ try {
   await w.load();
   assert.match($$('#grid .card').find(c => c.title === 'Inception').querySelector('img').getAttribute('src'), /^\/custom\//);
   click($$('#grid .card').find(c => c.title === 'Inception'));
-  await waitFor(() => !$('#ov').hidden && $('#panel .arttools'), 'outils d’images');
-  assert.match($('#panel .arttools').textContent, /Changer l’affiche/);
-  assert.match($('#panel .arttools').textContent, /Rétablir les images d’origine/);
+  await waitFor(() => /Changer l’affiche/.test($('#panel .more-pop')?.textContent), 'outils d’images');
+  assert.match($('#panel .more-pop').textContent, /Rétablir les images d’origine/);
+  assert.match(w.location.hash, /movie/);
   click($('#close'));
   ok('affiche personnelle : ajoutée, affichée dans la grille, outils de la fiche');
 
   // Thèmes, menus
   click($('#avatar-btn'));
   assert.equal($('#menu').hidden, false);
-  assert.equal($$('.theme-opt').length, 3);
-  click($('.theme-opt[data-theme="salle"]'));
+  assert.equal($$('.theme-opt').length, 4);
+  click($('.theme-opt[data-t="salle"]'));
   assert.equal(d.documentElement.dataset.theme, 'salle');
   assert.equal(w.localStorage.getItem('hr-theme'), 'salle');
-  click($('.theme-opt[data-theme="verre"]'));
+  click($('.theme-opt[data-t="verre"]'));
   assert.equal(d.documentElement.dataset.theme, 'verre');
-  click($('.theme-opt[data-theme="cinema"]'));
+  click($('.theme-opt[data-t="cinema"]'));
   click($('.logo'));                                         // clic ailleurs : le menu se ferme
   assert.equal($('#menu').hidden, true);
   click($('#filters-btn'));
@@ -120,11 +120,11 @@ try {
   assert.equal($('#filters-dot').hidden, false);
   type($('#genre'), '');
   click($('.logo'));
-  ok('menu du profil, trois thèmes, filtres');
+  ok('menu du profil, quatre thèmes, filtres');
 
   // Fiche d'un film
   click($$('#grid .card').find(c => c.title === 'Gladiator'));
-  await waitFor(() => !$('#ov').hidden && $('#panel .f-title'), 'fiche');
+  await waitFor(() => /Un général trahi/.test($('#panel').textContent), 'fiche');
   assert.equal($('#panel .f-title').textContent, 'Gladiator');
   assert.match($('#panel').textContent, /Un général trahi/);
   assert.ok($('#panel .btn.primary'), 'bouton Lecture');
@@ -165,30 +165,45 @@ try {
   click($('#grid .card'));
   await waitFor(() => $$('#panel .ep').length === 2, 'liste des épisodes');
   assert.equal($$('#panel .pill').length, 1);
-  assert.ok($$('#panel .ep .ep-img').length >= 2, 'bouton image des épisodes');
-  click($$('#panel .ep')[0]);
-  await waitFor(() => $('#panel .pl video'), 'lecteur');
-  assert.ok($('#panel').classList.contains('playing'));
-  assert.match($('#panel .pl video').getAttribute('src'), /^\/(stream|transcode)\//);
-  const video = $('#panel .pl video');
+  assert.match($('#panel .btn.primary').textContent, /Commencer · S1 É1/);
+  click($$('#panel .ep-play')[0]);
+  await waitFor(() => $('#player video'), 'lecteur');
+  assert.equal($('#player').hidden, false);
+  assert.match($('#player video').getAttribute('src'), /^\/stream\//);
+  const video = $('#player video');
   Object.defineProperty(video, 'currentTime', { value: 42, writable: true, configurable: true });
-  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: ' ', bubbles: true }));
-  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  assert.equal($('#panel .hud').hidden, false);
-  assert.match($('#panel .hud').textContent, /▶▶ 0:52/);
-  ok('série : épisodes, ouverture du lecteur, flèches avec indication du temps visé');
+  const key = k => d.body.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true }));
+  key('ArrowRight'); await sleep(130); key('ArrowRight');
+  assert.equal($('#player .hud').hidden, false);
+  assert.match($('#player .hud').textContent, /\+ 1:02/);
+  await waitFor(() => video.currentTime === 62, 'un seul saut de 20 secondes');
+  ok('série : épisodes, ouverture du lecteur, flèches cumulées avec le temps visé');
 
-  click($('#panel button[title="Langue, son, sous-titres"]'));
-  assert.equal($('#panel .settings').hidden, false);
-  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: ']', bubbles: true }));
-  assert.match($('#panel .hud').textContent, /Vitesse 1\.25×/);
-  assert.equal($('#panel .settings select[title="Vitesse"]').value, '1.25');
-  click($$('#panel .settings .btn').find(b => b.textContent === 'Fin ici'));
+  click($('#player button[title="Langue, son, sous-titres"]'));
+  assert.equal($('#player .settings').hidden, false);
+  key(']');
+  assert.match($('#player .hud').textContent, /Vitesse 1\.25×/);
+  assert.equal($('#player .settings select[title="Vitesse"]').value, '1.25');
+  video.currentTime = 42; video.dispatchEvent(new w.Event('timeupdate'));
+  click($$('#player .settings .btn').find(b => b.textContent === 'Fin ici'));
   let intro = null;
   for (let k = 0; k < 40 && !intro; k++) { intro = (await (await w.fetch('/api/library')).json()).shows[0].intro; await sleep(100); }
   assert.deepEqual(intro, { start: 0, end: 42 });
   ok('réglages du lecteur : vitesse (touche ]) et enregistrement de l’intro de la série');
-  click($('#close'));
+
+  key('Escape');                                             // Échap : on revient à la fiche, puis à la liste
+  assert.equal($('#player').hidden, true);
+  assert.equal($('#ov').hidden, false);
+  await waitFor(() => w.history.state.d === 1, 'retour à la fiche');
+  w.history.back();
+  await waitFor(() => $('#ov').hidden, 'bouton Retour du navigateur');
+  ok('Échap ferme le lecteur, le bouton Retour ferme la fiche');
+  const showLib = (await (await w.fetch('/api/library')).json()).shows[0], [e1, e2] = showLib.seasons[1];
+  await w.fetch('/api/seen/' + e1.item_id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"seen":1}' });
+  await w.load();
+  assert.match($('#hero').textContent, /À suivre.*South Park.*Épisode 2/);
+  assert.equal($('#grid .left-n').textContent, '1');
+  ok('épisode suivant proposé à l’accueil, nombre d’épisodes restants sur l’affiche');
   click($('#t-movies'));
 
   // Bibliothèque Vidéos : catégories en tuiles, clips, création de catégorie
@@ -199,10 +214,11 @@ try {
   assert.equal($$('#grid .vcard').length, 2);
   assert.match($('#vbar').textContent, /Minecraft/);
   click($('#grid .vcard'));
-  await waitFor(() => !$('#ov').hidden && $('#panel select[title="Catégorie"]'), 'fiche vidéo');
+  await waitFor(() => $('#panel select[title="Catégorie"]') && !$('#panel .btn.primary').disabled, 'fiche vidéo');
   assert.ok($('#panel').classList.contains('single'));
-  click($$('#panel .btn.primary').find(b => /Lecture/.test(b.textContent)));
-  await waitFor(() => $('#panel .pl video'), 'lecteur de vidéo');
+  click($('#panel .btn.primary'));
+  await waitFor(() => $('#player video'), 'lecteur de vidéo');
+  w.goBack();
   click($('#close'));
   click($$('#vbar .btn').find(b => /Catégories/.test(b.textContent)));
   click($$('#vbar .btn').find(b => /Nouvelle catégorie/.test(b.textContent)));
@@ -212,7 +228,7 @@ try {
   await waitFor(() => tiles().includes('Humour'), 'nouvelle catégorie');
   click($$('#grid .ctile').find(t => t.title === 'Sans catégorie'));
   click($('#grid .vcard'));
-  await waitFor(() => $('#panel select[title="Catégorie"]'), 'fiche de la vidéo sans catégorie');
+  await waitFor(() => $('#panel select[title="Catégorie"]') && !$('#panel .btn.primary').disabled, 'fiche de la vidéo sans catégorie');
   const sel = $('#panel select[title="Catégorie"]');
   sel.value = 'Humour'; sel.dispatchEvent(new w.Event('change'));
   let cat = '';
@@ -231,6 +247,16 @@ try {
   await waitFor(() => /Diagnostic/.test($('#panel').textContent) && /Non reconnus/.test($('#panel').textContent), 'diagnostic');
   click($('#close'));
   ok('page Diagnostic');
+
+  // Réglages et profils
+  click($('#settings'));
+  await waitFor(() => $$('#panel .folder').length === 2, 'réglages');
+  assert.match($('#panel').textContent, /Clé gratuite sur themoviedb/);
+  click($('#close'));
+  click($('#people'));
+  await waitFor(() => $('#panel select[aria-label="Rôle de Testeur"]')?.value === 'admin', 'profils');
+  click($('#close'));
+  ok('réglages et rôles des profils');
 
   // Déconnexion
   click($('#avatar-btn'));

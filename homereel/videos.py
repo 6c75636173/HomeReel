@@ -8,11 +8,16 @@ from pathlib import Path
 
 from flask import abort, jsonify, request, send_file
 
-from .core import CFG, CUSTOM, VTHUMBS, app, db, path_of
+from .core import CFG, CUSTOM, VTHUMBS, app, db, path_of, under
 from .media import probe
+from .moves import find_moves, stat_of
 
 VIDEO_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".webm", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts",
              ".flv", ".divx", ".ogv", ".3gp"}
+
+
+def title_of(path):
+    return re.sub(r"\s+", " ", Path(path).stem.replace("_", " ")).strip()
 
 
 def scan_videos():
@@ -31,24 +36,30 @@ def scan_videos():
                     parts = p.relative_to(root).parts
                     found[str(p)] = parts[0] if len(parts) > 1 else ""
     with db() as c:
-        known = {r["path"]: r["key"] for r in c.execute(
-            "SELECT i.path, i.key FROM items i JOIN meta m ON m.key=i.key WHERE m.kind='video'")}
-        all_items = {r["path"]: r["key"] for r in c.execute(
-            "SELECT i.path, i.key FROM items i")}
-        for p in set(known) - set(found):
-            if not any(p.startswith(g) for g in gone):
-                c.execute("DELETE FROM items WHERE path=?", (p,))
+        rows = {r["path"]: r for r in c.execute("SELECT i.* FROM items i JOIN meta m ON m.key=i.key WHERE m.kind='video'")}
+        known = {p: r["key"] for p, r in rows.items()}
+        all_items = {r["path"] for r in c.execute("SELECT path FROM items")}
+        lost = [rows[p] for p in rows if p not in found and not any(under(p, g) for g in gone)]
+        for old, path in find_moves(lost, [p for p in found if p not in all_items]):   # renommée ou déplacée
+            c.execute("UPDATE items SET path=?, size=?, mtime=? WHERE id=?", (path, *stat_of(path), old["id"]))
+            c.execute("UPDATE meta SET title=? WHERE key=?", (title_of(path), old["key"]))
+            known[path] = old["key"]
+            lost.remove(old)
+        for r in lost:
+            c.execute("DELETE FROM items WHERE id=?", (r["id"],))
+        for p, r in rows.items():
+            if p in found and (r["size"], r["mtime"]) != stat_of(p):
+                c.execute("UPDATE items SET size=?, mtime=? WHERE id=?", (*stat_of(p), r["id"]))
         for path, cat in found.items():
             if path in known:
                 c.execute("UPDATE meta SET collection=? WHERE key=?", (cat, known[path]))
                 continue
             key = "video:" + hashlib.sha1(path.encode()).hexdigest()[:16]
-            title = re.sub(r"\s+", " ", Path(path).stem.replace("_", " ")).strip()
-            c.execute("INSERT OR IGNORE INTO meta(key, kind, title, collection) VALUES(?,?,?,?)", (key, "video", title, cat))
+            c.execute("INSERT OR IGNORE INTO meta(key, kind, title, collection) VALUES(?,?,?,?)", (key, "video", title_of(path), cat))
             if path in all_items:
                 c.execute("UPDATE items SET key=?, season=NULL, episode=NULL WHERE path=?", (key, path))
             else:
-                c.execute("INSERT INTO items(path, key, season, episode) VALUES(?,?,NULL,NULL)", (path, key))
+                c.execute("INSERT INTO items(path, key, season, episode, size, mtime) VALUES(?,?,NULL,NULL,?,?)", (path, key, *stat_of(path)))
         c.execute("DELETE FROM meta WHERE kind='video' AND key NOT IN (SELECT key FROM items)")
         c.execute("DELETE FROM video_cat WHERE key NOT IN (SELECT key FROM meta)")
     return gone

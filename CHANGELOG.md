@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.2.0
+- **Application de bureau Windows** : fenêtre propre, icône près de l'horloge, une seule instance, démarrage avec Windows au choix ; installation et raccourcis avec `python installer.py`
+- **Mémoire réduite** : bibliothèques Python chargées au besoin, affiches à la bonne taille, retirées pendant un film ou quand la fenêtre est réduite, module de conversion chargé seulement s'il sert, fenêtre Edge sans services inutiles
+- Raccourcis de bureau, flèches entre les affiches, menu du clic droit, entrée directe s'il n'y a qu'un profil sans code
+- Sous Windows, ffmpeg n'ouvre plus de fenêtre noire quand HomeReel tourne sans console
+
+## 3.1.0
+**Corrections**
+- Un fichier renommé ou déplacé garde sa progression, ses « vus », ses badges et ses images
+- Sous-titres intégrés décalés quand une conversion repartait en milieu de film
+- Position fausse après un saut quand l'image n'était pas réencodée : le lecteur connaît maintenant l'instant exact du départ
+- `Film.mkv` ne récupère plus les sous-titres de `Film 2.mkv`
+- Une image TMDB en erreur n'est plus gardée comme affiche ; celles déjà enregistrées sont nettoyées et redemandées
+- Un appareil du réseau déjà connecté ne peut plus créer de profil
+
+**Interface**
+- Accueil en rangées, épisode à suivre dans « Reprendre », progression et épisodes restants sur les affiches
+- Fiche avec grande image de fond, actions rangées dans un menu « ⋯ », saison entière marquée vue
+- Lecteur unique plein cadre : aperçu sur la barre, compte à rebours avant l'épisode suivant, double appui, qualité, style des sous-titres, fenêtre flottante, volume retenu
+- Adresses par fiche et bouton Retour ; onglets en bas sur téléphone ; mode TV ; thème clair « Grand jour » ; icônes dessinées ; photo et couleur de profil
+
+**Technique**
+- Page Réglages ; `config.json` n'est plus obligatoire et les chemins avec `\` sont acceptés
+- Rôles administrateur, utilisateur, enfant (âge conseillé TMDB ou choisi)
+- Conversion en HLS, par la carte graphique si possible ; HEVC et AV1 laissés tels quels si le navigateur les lit ; HDR adapté ; conversions simultanées limitées
+- Surveillance des dossiers, requêtes TMDB en parallèle, sous-titres `.vtt`, `.ass` et OpenSubtitles
+- Serveur Waitress, base en mode WAL avec index, réponses compressées, liste de la bibliothèque allégée
+- `python app.py restore fichier` pour remettre une sauvegarde
+- `/transcode` est remplacé par `/api/hls` ; nouvelles dépendances : waitress, psutil, watchdog
+- Interface découpée en plusieurs fichiers ; test de l'interface et tests sous Windows lancés sur GitHub
+
 ## 1.9.0
 - **Images personnelles** : ajout ou remplacement de l'affiche et de l'image de fond d'un film ou d'une série, de la vignette d'un épisode ; elles priment sur TMDB, ne sont jamais écrasées, et se rétablissent d'un clic (dossier `custom/`)
 - **Bibliothèque « Vidéos »** (onglet) pour les clips courts : dossiers `video_folders`, catégories en tuiles (un sous-dossier = une catégorie), catégories créées à la main (renommer, supprimer, image), vidéo rangée dans une catégorie depuis sa fiche, miniatures prises par ffmpeg ou choisies, recherche, même lecteur que les films

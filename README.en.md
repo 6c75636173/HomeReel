@@ -2,7 +2,7 @@
 
 A **local** Plex / Jellyfin-style media library for browsing your movies and TV shows (ripped DVDs) as a grid of posters, without ever hunting for a file name.
 
-Current version: **1.9.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
+Current version: **3.2.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
 
 ## Preview
 
@@ -39,12 +39,16 @@ Screenshots taken with a demo library (generated posters, no real movies).
 - Detail page: runtime, director, cast, similar titles already in your library, episode names, summaries and thumbnails
 - One click on an actor shows all their titles in your library
 - One-click fix for a wrong poster
-- Resume playback, watched / unwatched, "Continue" row, automatic next episode
-- Three themes to choose from (profile menu): Cinema Night, Screening Room, Frosted Glass
+- Resume playback, home rows (resume, up next, recently added, tonight, collections, genres), next episode with a countdown
+- **Settings page**, new files added automatically, renamed files keep their progress
+- Roles: administrator, user or **child** (only titles suitable for their age)
+- **TV mode**: everything works with a remote or the arrow keys
+- Four themes (profile menu): Cinema Night, Screening Room, Frosted Glass, Broad Daylight
 - Daily backup of the database (badges, profiles, progress)
 - Profiles ("Who is watching?") with an optional code; progress is per profile
 - Preferred audio language per profile: the player picks the right track (or subtitles) and a "VF" badge flags movies that have it
-- Built-in player: audio language, stereo downmix, playback speed, skip intro on shows, external `.srt` and embedded subtitles (text or image)
+- Full-window player: audio language, quality, speed, seek previews, skip intro, external (`.srt`, `.vtt`, `.ass`), embedded or online subtitles
+- On-the-fly conversion on the graphics card when possible, HDR adapted to normal screens
 - Smooth even with thousands of movies: posters are added in batches as you scroll
 - **Personal images**: add your own poster, backdrop or episode image when there is none (or when you prefer yours)
 - **"Videos" library** for your short clips (YouTube-style), sorted into category tiles: Garry's Mod, Minecraft…
@@ -61,19 +65,26 @@ This project was built with the help of an AI (Claude, by Anthropic). The genera
 ## Installation (Windows)
 
 1. Install [Python](https://www.python.org/downloads/) 3.10 or newer, ticking **"Add python.exe to PATH"**.
-2. In the project folder, copy `config.example.json` to `config.json`.
-3. Create a free account on [themoviedb.org](https://www.themoviedb.org), get the **API key** (Settings, then API) and paste it into `config.json`.
-4. In `config.json`, set `folders` to the folders holding your videos, using `/` (for example `"E:/Movies"`). Avoid pointing at a whole drive: the scan would be slow.
-5. Install the dependencies and run:
+2. In the project folder, open PowerShell and run:
    ```
-   python -m pip install -r requirements.txt
-   python app.py
+   python installer.py
    ```
-   Your browser opens on http://127.0.0.1:5000.
+   HomeReel opens in its own window, with shortcuts on the desktop and in the Start menu. Create your profile: the first one is the administrator.
+3. On the **Settings** page ("Réglages", in the avatar menu), add your movie and show folders. Avoid a whole drive: the scan would be slow.
+4. For posters and summaries, get a free **API key** on [themoviedb.org](https://www.themoviedb.org) (Settings, then API) and paste it there.
+5. For formats your browser cannot play, install [ffmpeg](https://ffmpeg.org): `winget install ffmpeg`.
 
-For ffmpeg features (audio track switching, conversion, embedded subtitles), install [ffmpeg](https://ffmpeg.org) (`winget install ffmpeg`), which includes ffprobe.
+**Updating**: replace the project files but keep `config.json`, `homereel.db`, `secret.key`, `custom/`, `cache/` and `backups/`, then run `python installer.py`. Your first profile becomes the administrator, the others become users.
+
+## Desktop application
+
+The window uses Edge, already part of Windows, without tabs or address bar. Closing it quits HomeReel, unless other devices at home have access: the server then stays next to the clock. Settings: start with Windows (off by default), what closing does, current memory use. Shortcuts: **Ctrl+F** search, **Ctrl+1 / 2 / 3** tabs, **Ctrl+,** settings, arrow keys between posters, right-click for quick actions. While a movie plays, or 30 seconds after the window is minimised, posters leave memory.
+
+To uninstall: `python installer.py --retirer`. In a console or on another system, `python app.py` works in the browser as before.
 
 ## `config.json` options
+
+Everything is available on the **Settings** page, on the PC hosting HomeReel, with an administrator profile. The file can still be edited by hand while HomeReel is stopped:
 
 | Option | Purpose |
 |---|---|
@@ -81,10 +92,15 @@ For ffmpeg features (audio track switching, conversion, embedded subtitles), ins
 | `folders` | Folders to scan (movies and shows) |
 | `video_folders` | Folders of the Videos library (short clips). The first subfolder becomes the category |
 | `port` | Application port (5000 by default) |
-| `open_browser` | Open the browser at launch |
+| `open_browser` | Open the browser at launch (console only) |
+| `on_close` | Window closed: `auto` (keep running if the home has access), `quit` or `tray` |
 | `vlc_path` | Path to VLC for "Open in the PC player" (default player otherwise) |
 | `host` | `127.0.0.1`: this PC only. `0.0.0.0`: the whole local network |
 | `backups_keep` | Number of database backups to keep (5 by default) |
+| `watch_folders` | Adds new files by itself, 30 seconds after they finish copying |
+| `encoder` | Conversion with `auto`, `cpu`, `nvenc`, `qsv`, `amf` or `videotoolbox` |
+| `max_transcodes` | Simultaneous video conversions (2 by default) |
+| `opensubtitles_key` | OpenSubtitles.com API key, to search subtitles (optional) |
 
 ## Access from a phone or TV
 
@@ -106,41 +122,44 @@ Notes:
 
 ## Playback
 
-- **Formats**: when the browser can play a movie as is, the native player is used (full progress bar, instant seeking). That includes AC3 audio on most desktop browsers, which HomeReel asks the browser about. Otherwise HomeReel converts on the fly with ffmpeg: clicking the progress bar restarts the conversion at that point (1 to 2 seconds).
-- **Audio**: the player lists the file's tracks (for example "French · AC3 5.1"). Switching tracks or choosing the stereo downmix starts a conversion from where you are.
-- **Subtitles**: `.srt` files next to the video (`Movie.mkv`, `Movie.fr.srt`) and text subtitles embedded in `.mkv`. Extracting an embedded subtitle can take a moment the first time.
-- **Image subtitles** (DVD, Blu-ray): listed as "image, burned in". Choosing one makes ffmpeg **burn the text into the video**, which needs re-encoding: heavier on the processor, and playback restarts. They are never picked automatically.
-- **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders are listed and open in VLC (set `vlc_path`).
+- **Direct play**: the browser gets the file as is when it can play it. HomeReel asks it about the codec (HEVC, AV1, AC3…) instead of converting to be safe.
+- **Conversion**: otherwise ffmpeg converts on the fly. When only the sound is a problem (DTS), the picture is kept as is. The conversion pauses when it is 90 seconds ahead and deletes what has been watched: a few minutes of video on disk, never the whole movie.
+- **Graphics card**: NVIDIA, Intel and AMD are tried at launch, with the processor as a fallback.
+- **HDR and 4K**: converted HDR is tone-mapped (if your ffmpeg has `zscale`). Without a graphics card, 4K is reduced to 1080p.
+- **Subtitles**: `.srt`, `.vtt`, `.ass` next to the video, embedded text tracks, or an online search with a free OpenSubtitles.com key.
+- **Image subtitles** (DVD, Blu-ray) are burned into the picture, which needs re-encoding. They are never picked automatically.
+- **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders open in the PC player (VLC recommended).
 
 ## Interface and themes
 
-The header keeps only the essentials: logo, **Movies / Shows**, search (shortcut **/**), a **Filters** button (genre, sort, "only in my language") and your **avatar**. The avatar opens the profile menu: preferred audio language, theme, "Refresh library", "Diagnostic", "Change profile". At the top of the library, a large banner offers to **resume** the last movie or episode in progress, followed by a row of the others.
-
-Three themes, chosen from the profile menu (remembered on each device):
+The home page offers to **resume** your last title or play the next episode, followed by rows (from 13 titles): recently added, tonight, collections, genres. Posters show progress, a tick when watched, and the number of episodes left. The browser's **Back** button closes the player, then the page. On a phone, the tabs move to the bottom.
 
 | Theme | Mood |
 |---|---|
-| **Cinema Night** | Near-black background, a single red accent, bold sans-serif titles: the posters do all the work |
-| **Screening Room** | Plum, cream and gold, serif titles, rounded corners, ticket-shaped badges |
-| **Frosted Glass** | Graphite, translucent blurred panels; a movie page takes the dominant colour of its poster |
+| **Cinema Night** | Near-black background, a single red accent, bold sans-serif titles |
+| **Screening Room** | Plum, cream and gold, serif titles, ticket-shaped badges |
+| **Frosted Glass** | Graphite, translucent blurred panels; a movie page takes the colour of its poster |
+| **Broad Daylight** | Light theme with a teal accent |
 
 All styling lives in `static/style.css`, driven by variables: adding a theme means adding a `[data-theme="..."]` block and one line in the `THEMES` list of `static/app.js`.
 
 ## Player controls
 
-When the native player is used, it has its own controls. During a conversion, HomeReel shows its own: a progress bar over the whole duration, play / pause, volume, fullscreen. Shortcuts while the player is open: **space** or **K** play / pause, **← →** back / forward 10 seconds, **↑ ↓** volume, **[ ]** playback speed, **F** fullscreen, **M** mute.
+**Space** or **K** play / pause, **← →** 10 seconds (presses add up), **↑ ↓** volume, **M** mute, **[ ]** speed, **F** fullscreen, **N** next episode, **Esc** back. By touch: tap to show the controls, double-tap left or right to jump.
 
-**Fast-forwarding with the arrows**: several presses in a row (or a held key) add up, with the target time shown on screen, then a single jump happens a fraction of a second after the last press. During a conversion, a jump inside the part already loaded is immediate; beyond it, the conversion restarts there while the last frame stays on screen (instead of a black screen).
-
-**Skip intro**: in an episode's settings, "Début ici" then "Fin ici" record the show's intro. After that, a "Skip intro" button appears during each episode's intro. If the file has a chapter named "intro", "opening" or "générique", it is used automatically.
-
-On the next scan, already saved pages are completed (runtime, director, cast, similar titles) with one TMDB request per movie.
+**Skip intro**: in the player settings of an episode, "Début ici" then "Fin ici" record the show's intro. A chapter named "intro", "opening" or "générique" is used automatically.
 
 ## Profiles
 
-At launch HomeReel shows "Who is watching?". The first profile is created from the PC; after that only the PC hosting HomeReel can add more. Each profile has its own progress, "Continue" row and watched marks. The code is optional (forgotten code: run `python app.py reset-pin ProfileName` on the PC); the session is kept for 30 days on the device; "Change profile" signs out.
+The first profile is the **administrator**. After that, profiles can only be created from the PC hosting HomeReel. Each has its own progress, audio language, photo or colour, and an optional code (forgotten code: `python app.py reset-pin ProfileName` on the PC).
 
-Each profile also has a **preferred audio language** ("Audio" list at the top). When opening a movie, the player picks the track in that language if it exists, otherwise subtitles in that language, otherwise it warns you. A badge ("VF" for French) flags movies that have it, and the "With my language" filter isolates them. Tracks are read by ffprobe in the background after each scan, once per file.
+| Role | Can do |
+|---|---|
+| **Administrator** | Everything: pages, images, badges, categories, diagnostic, roles. Settings also require being on the PC |
+| **User** | Watch, mark as watched, record an intro, search subtitles |
+| **Child** | See only titles allowed for their age; the server refuses the others |
+
+Ages come from TMDB (French rating, otherwise American). **A title of unknown age is hidden from children**; an administrator can set it from the "⋯" menu of its page. Give adult profiles a code, or a child can open them.
 
 ## Search and badges
 
@@ -149,7 +168,7 @@ Search ignores accents and punctuation and looks in the French title, the **orig
 Under the top bar, **badges** (pills) group movies of the same universe. Click one to filter, click again to clear. There are two kinds:
 
 - **TMDB collections**, added automatically. TMDB sometimes splits one universe into several collections (for example the Minions movies and the Despicable Me movies).
-- **Your own badges**, to join what TMDB separates. Type a search (for example `star wars`): a bar offers "Add these movies" to a badge whose name is pre-filled. Or, on a movie page, type a name in "Add a badge…". The cross on a badge removes it from that movie.
+- **Your own badges**, to join what TMDB separates. Type a search (for example `star wars`): a bar offers "Add these movies" to a badge whose name is pre-filled. Or use the "⋯" menu of a movie page. The cross on a badge removes it from that movie.
 
 A movie can have several badges. Badges are shared between profiles; an empty badge disappears.
 
@@ -157,7 +176,7 @@ If a configured folder is missing (unplugged drive), the scan deletes nothing: l
 
 ## Personal images
 
-On a movie or show page, under the poster: **Add / Change poster**, **Add / Change backdrop**, and **Restore original images**. In the episode list, the 🖼 button on the right of each episode changes its thumbnail (↺ restores it). Pick an image file (JPEG, PNG, WebP… 10 MB maximum): HomeReel resizes it (poster 600 px, backdrop 1280 px, episode 480 px) and saves it in the `custom/` folder.
+The "⋯" menu of a movie, show or episode changes its images or restores the original ones. Pick an image file (JPEG, PNG, WebP… 10 MB maximum): HomeReel resizes it (poster 600 px, backdrop 1280 px, episode 480 px) and saves it in the `custom/` folder.
 
 A personal image takes priority over TMDB's and is never overwritten by an update. Handy for a title TMDB does not know: a page without a poster finally shows your tile. Images are deleted with the title when it leaves the library. **Remember to back up `custom/`**: it is not part of the database backups.
 
@@ -186,7 +205,7 @@ The **Diagnostic** button shows what the last scan found: files that caused prob
 
 The backup only contains the database. Your **personal images** live in the `custom/` folder: copy it separately from time to time.
 
-Once a day HomeReel copies `homereel.db` (library, badges, profiles, progress, poster corrections) into `backups/` and keeps the latest 5 (`backups_keep`). To restore: stop HomeReel, copy a backup over `homereel.db`, restart.
+Once a day HomeReel copies `homereel.db` (library, badges, profiles, progress, poster corrections) into `backups/` and keeps the latest 5 (`backups_keep`). To restore: stop HomeReel, run `python app.py restore homereel-YYYYMMDD.db`. Do not copy the file by hand: the database has companion files (`-wal`, `-shm`) that must go at the same time.
 
 ## Suggested layout
 
@@ -236,19 +255,31 @@ Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`
 
 | File | Role |
 |---|---|
-| `app.py` | Entry point (`python app.py`) |
+| `HomeReel.pyw` | Desktop application |
+| `app.py` | Console entry point |
+| `installer.py` | Libraries and Windows shortcuts |
+| `homereel/desktop.py` | Window, single instance, start with Windows |
+| `homereel/tray.py` | Icon next to the clock |
+| `homereel/server.py` | Shared startup |
 | `homereel/core.py` | Configuration, database, shared objects |
 | `homereel/scan.py` | Folder scan, movie / show classification, diagnostic |
 | `homereel/tmdbapi.py` | TMDB pages, posters and episodes |
 | `homereel/profiles.py` | Profiles, codes, sessions, temporary links |
 | `homereel/library.py` | Library, posters, badges, progress |
-| `homereel/media.py` | Tracks, subtitles, conversion |
+| `homereel/media.py` | Tracks, subtitles, previews |
+| `homereel/hls.py` | On-the-fly conversion (HLS), graphics card, HDR |
+| `homereel/subs.py` | Online subtitle search |
+| `homereel/moves.py` | Renamed or moved files |
+| `homereel/settings.py` | Settings page |
+| `homereel/watcher.py` | Folder watching |
 | `homereel/art.py` | Personal images and image serving |
 | `homereel/videos.py` | Videos library: scan, categories, thumbnails |
 | `homereel/backup.py` | Daily backup |
 | `static/index.html` | Interface: page structure |
-| `static/style.css` | Interface: styles and three themes |
-| `static/app.js` | Interface: logic (library, movie page, player, profiles) |
+| `static/style.css` | Interface: styles and four themes |
+| `static/app.js` | Interface: startup, themes, sign-in |
+| `static/js/` | Interface: library, title page, player, videos, settings, navigation |
+| `static/vendor/` | hls.js (Apache 2.0), bundled: no CDN |
 | `static/theme.js` | Applies the theme before the page is drawn |
 | `tests/` | Automated tests |
 
@@ -257,7 +288,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Interface test (Node.js 18 or newer): it starts HomeReel with a small fake library, opens the page in jsdom and checks the main journeys (profiles, search, badges, themes, movie page, player, diagnostic).
+Interface test (Node.js 20 or newer): it starts HomeReel with a small fake library, opens the page in jsdom and checks the main journeys (profiles, search, badges, themes, movie page, player, diagnostic).
 
 ```
 cd tests/ui

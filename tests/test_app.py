@@ -77,7 +77,7 @@ def hr(tmp_path, monkeypatch):
     monkeypatch.setenv("HOMEREEL_HOME", str(home))
     for name in [n for n in sys.modules if n == "homereel" or n.startswith("homereel.")]:
         del sys.modules[name]
-    mods = [importlib.import_module(f"homereel.{n}") for n in ("core", "tmdbapi", "scan", "profiles", "library", "media", "backup", "art", "videos")]
+    mods = [importlib.import_module(f"homereel.{n}") for n in ("core", "tmdbapi", "scan", "profiles", "library", "media", "backup", "art", "videos", "hls", "settings", "subs", "watcher", "moves", "desktop")]
     fac = Facade(mods)
     fac.init()
     fac.scan_files()
@@ -207,7 +207,7 @@ def test_parse_probe(hr):
     r = hr.parse_probe(SAMPLE)
     assert r["vcopy"] and r["vok"] and r["dur"] == 5400.5
     assert [a["code"] for a in r["audio"]] == ["eng", "fre", "ger"]
-    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1") and r["audio"][0]["codec"] == "ac3" and r["v"] == 3
+    assert r["audio"][0]["label"].startswith("Anglais · AC3 5.1") and r["audio"][0]["codec"] == "ac3" and r["v"] == 4
     assert [a["web"] for a in r["audio"]] == [False, False, True]
     assert [s["n"] for s in r["subs"]] == [0, 1, 2]
     assert [bool(s.get("image")) for s in r["subs"]] == [True, False, False]  # le PGS est une image
@@ -406,13 +406,6 @@ def test_probe_reads_a_real_file(hr):
     assert r["audio"][0]["codec"] == "ac3" and 2.5 < r["dur"] < 3.5
 
 
-@needs_ffmpeg
-def test_live_conversion_returns_an_mp4_stream(hr):
-    c, mid = real_film(hr)
-    r = c.get(f"/transcode/{mid}?a=1&mix=stereo&t=1")
-    assert r.status_code == 200 and b"ftyp" in r.data[:32] and len(r.data) > 2000
-
-
 def test_poster_thumbnails_are_smaller(hr):
     from PIL import Image
     c = login(hr)
@@ -479,7 +472,7 @@ def test_burned_in_subtitles_force_a_re_encode(hr):
     plain = hr.transcode_cmd("ffmpeg", "film.mkv", {"vcopy": True}, a=1, t=30, mix="stereo")
     assert "copy" in plain and "overlay" not in " ".join(plain) and plain[plain.index("-ss") + 1] == "30"
     burnt = hr.transcode_cmd("ffmpeg", "film.mkv", {"vcopy": True}, burn=2)
-    assert "[0:v:0][0:s:2]overlay[v]" in burnt and "copy" not in burnt and "libx264" in burnt
+    assert "[0:v:0][0:s:2]overlay[v]" in " ".join(burnt) and "copy" not in burnt and "libx264" in burnt
 
 
 # ---------- images personnelles ----------
@@ -658,3 +651,431 @@ def test_video_thumbnail_comes_from_the_video_and_can_be_replaced(hr):
     assert c.get(f"/vthumb/{other['item_id']}").status_code == 404
     up = upload(c, kind="vthumb", key=v["key"]).get_json()["file"]
     assert next(x for x in lib_of(c)["videos"] if x["key"] == v["key"])["thumb"] == up
+
+
+# ---------- 3.1.0 : corrections ----------
+def film(path, seconds=40, gop=250, subs=False, codec=("-c:v", "libx264"), size="320x180", extra=()):
+    """Film de test ; l'image clé n'arrive que toutes les `gop` images (25 par seconde)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc=duration={seconds}:size={size}:rate=25",
+           "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}"]
+    if subs:
+        srt = path.with_suffix(".tmp-srt")
+        srt.write_text("1\n00:00:02,000 --> 00:00:03,000\nPremier\n\n2\n00:00:20,000 --> 00:00:22,000\nSecond\n")
+        cmd += ["-f", "srt", "-i", str(srt), "-map", "0", "-map", "1", "-map", "2", "-c:s", "srt"]
+    subprocess.run(cmd + [*codec, "-pix_fmt", "yuv420p", "-g", str(gop), "-sc_threshold", "0", "-c:a", "ac3", *extra, str(path)], check=True)
+    if subs:
+        srt.unlink()
+
+
+def test_renamed_file_keeps_its_progress(hr):
+    c = login(hr)
+    f = hr.MEDIA / "Films/Gladiator (2000).mkv"
+    f.write_bytes(b"g" * 4321)
+    hr.scan_files()
+    m = movie(c, "Gladiator")
+    c.post(f"/api/progress/{m['item_id']}", json={"pos": 100, "dur": 1000})
+    c.post("/api/badges", json={"name": "Péplum", "keys": [m["key"]]})
+    new = hr.MEDIA / "Films/Antiquité/Gladiateur (2000).mkv"
+    new.parent.mkdir()
+    f.rename(new)
+    hr.scan_files()
+    m2 = movie(c, "Gladiateur")
+    assert m2["item_id"] == m["item_id"] and m2["pos"] == 100 and m2["badges"] == ["Péplum"]
+    assert not any(x["title"] == "Gladiator" for x in lib_of(c)["movies"])
+
+
+def test_renamed_video_keeps_its_category(hr):
+    c = login(hr)
+    (hr.VIDEOS / "Divers.mp4").write_bytes(b"v" * 777)
+    hr.scan_videos()
+    v = next(v for v in lib_of(c)["videos"] if v["title"] == "Divers")
+    c.post("/api/video/category", json={"key": v["key"], "category": "Humour"})
+    (hr.VIDEOS / "Divers.mp4").rename(hr.VIDEOS / "Minecraft/Fou rire.mp4")
+    hr.scan_videos()
+    v2 = next(x for x in lib_of(c)["videos"] if x["title"] == "Fou rire")
+    assert v2["item_id"] == v["item_id"] and v2["category"] == "Humour"
+
+
+def test_ambiguous_renames_are_not_guessed(hr):
+    rows = [{"id": 1, "path": "/x/a.mkv", "size": 100, "mtime": 5.0}, {"id": 2, "path": "/x/b.mkv", "size": 100, "mtime": 5.0}]
+    p = hr.MEDIA / "Films/c.mkv"
+    p.write_bytes(b"x" * 100)
+    os.utime(p, (5, 5))
+    assert hr.find_moves(rows, [str(p)]) == []
+    assert [(r["id"], q) for r, q in hr.find_moves(rows[:1], [str(p)])] == [(1, str(p))]
+
+
+def test_subtitles_without_hours_are_shifted(hr):
+    vtt = "WEBVTT\n\n00:02.000 --> 00:03.000\nA\n\n00:20.000 --> 00:22.500\nB\n\n01:00:05.000 --> 01:00:06.000\nC\n"
+    out = hr.shift(vtt, 10)
+    assert "A" not in out and "00:00:10.000 --> 00:00:12.500" in out and "00:59:55.000 --> 00:59:56.000" in out
+
+
+@needs_ffmpeg
+def test_embedded_subtitles_follow_the_seek(hr):
+    c = login(hr)
+    film(hr.MEDIA / "Films/Gladiator (2000).mkv", 25, subs=True)
+    mid = movie(c, "Gladiator")["item_id"]
+    out = c.get(f"/sub/{mid}/emb/0?t=10").get_data(as_text=True)
+    assert "Premier" not in out and "00:00:10.0" in out
+
+
+def test_subtitles_of_a_sequel_are_not_mixed(hr):
+    c = login(hr)
+    for name in ("Rocky (1976).mkv", "Rocky (1976) 2.mkv", "Rocky (1976) 2.srt", "Rocky (1976).en.srt", "Rocky (1976)bis.srt"):
+        (hr.MEDIA / "Films" / name).write_bytes(b"x" * 100)
+    hr.scan_files()
+    with hr.db() as db:
+        ids = {Path(r["path"]).name: r["id"] for r in db.execute("SELECT id, path FROM items")}
+    assert [f.name for f in hr.ext_subs(ids["Rocky (1976).mkv"])] == ["Rocky (1976).en.srt"]
+    assert [f.name for f in hr.ext_subs(ids["Rocky (1976) 2.mkv"])] == ["Rocky (1976) 2.srt"]
+
+
+def test_failed_images_are_not_kept(hr, monkeypatch):
+    reply = types.SimpleNamespace(status_code=404, content=b"<h1>404</h1>")
+    monkeypatch.setattr(hr.requests, "get", lambda *a, **k: reply)
+    assert hr.grab("/x.jpg", "movie_9.jpg") is None and not (hr.CACHE / "movie_9.jpg").exists()
+    assert hr.grab(None, "movie_9.jpg") == ""
+    reply.status_code, reply.content = 200, b"\xff\xd8\xff" + b"0" * 20
+    assert hr.grab("/x.jpg", "movie_9.jpg") == "movie_9.jpg" and (hr.CACHE / "movie_9.jpg").exists()
+
+
+def test_old_broken_images_are_cleaned(hr):
+    (hr.CACHE / "movie_5.jpg").write_bytes(b"<html>404</html>")
+    with hr.db() as db:
+        db.execute("UPDATE meta SET poster='movie_5.jpg', tmdb_id=5 WHERE key LIKE 'movie:gladiator%'")
+    hr.drop_bad_images()
+    assert not (hr.CACHE / "movie_5.jpg").exists() and movie(login(hr), "Gladiator")["poster"] is None
+
+
+def test_a_connected_phone_cannot_create_profiles(hr):
+    c = login(hr)
+    far = {"REMOTE_ADDR": "192.168.1.9"}
+    assert c.post("/api/profiles", json={"name": "Intrus"}, environ_overrides=far).status_code == 401
+    assert c.post("/api/profiles", json={"name": "Invité"}).status_code == 200
+
+
+# ---------- 3.1.0 : conversion ----------
+def first_colour_time(hr, folder):
+    """Durée réelle des segments produits (somme des EXTINF)."""
+    return sum(float(x[8:].rstrip(",")) for x in (folder / "index.m3u8").read_text().splitlines() if x.startswith("#EXTINF"))
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("bframes", ["0", "3"])
+def test_seek_without_re_encoding_tells_the_real_start(hr, bframes):
+    c = login(hr)
+    film(hr.MEDIA / "Films/Gladiator (2000).mkv", 40, extra=("-bf", bframes))
+    mid = movie(c, "Gladiator")["item_id"]
+    r = c.post(f"/api/hls/{mid}", json={"t": 27}).get_json()
+    assert r["copy"] is True and abs(r["start"] - 20) < .1          # images clés à 0, 10, 20, 30
+    s = hr.SESSIONS[r["sid"]]
+    s.proc.wait(20)
+    assert abs(first_colour_time(hr, s.dir) - 20) < .6              # de 20 à 40 : le début annoncé est le bon
+    m3u8 = c.get(r["url"] + "?at=7").get_data(as_text=True)
+    assert "#EXT-X-START:TIME-OFFSET=7.000" in m3u8 and "init.mp4" in m3u8
+    assert "#EXT-X-TARGETDURATION:2\n" in c.get(r["url"] + "?fast=1").get_data(as_text=True)   # suite relue toutes les 2 s : pas de blocage
+    base = r["url"].rsplit("/", 1)[0]
+    assert b"ftyp" in c.get(base + "/init.mp4").data[:32] and len(c.get(base + "/00000.m4s").data) > 1000
+    assert c.get(base + "/err.log").status_code == 404
+    other = login(hr, "B")
+    assert other.get(r["url"]).status_code == 404                  # la session appartient à son profil
+    assert c.post(f"/api/hls/{r['sid']}/stop").status_code == 200 and not s.dir.exists()
+
+
+@needs_ffmpeg
+def test_re_encoding_starts_exactly_and_is_limited(hr):
+    c = login(hr)
+    film(hr.MEDIA / "Films/Gladiator (2000).mkv", 20)
+    mid = movie(c, "Gladiator")["item_id"]
+    hr.CFG.update(max_transcodes=1, encoder="cpu")
+    r = c.post(f"/api/hls/{mid}", json={"t": 7, "height": 480}).get_json()
+    assert r["copy"] is False and r["start"] == 7 and r["encoder"] == "cpu"
+    assert c.post(f"/api/hls/{mid}", json={"height": 480}).status_code == 503
+    assert c.post(f"/api/hls/{mid}", json={"height": 480, "old": r["sid"]}).status_code == 200   # un saut remplace sa propre session
+    hr.stop_all()
+
+
+@needs_ffmpeg
+def test_graphics_card_failure_falls_back_to_the_processor(hr, monkeypatch):
+    c = login(hr)
+    film(hr.MEDIA / "Films/Gladiator (2000).mkv", 6)
+    mid = movie(c, "Gladiator")["item_id"]
+    monkeypatch.setitem(hr.ENCODERS, "nvenc", ["-c:v", "encodeur_absent"])
+    hr.CFG["encoder"] = "nvenc"
+    assert c.post(f"/api/hls/{mid}", json={"height": 480}).get_json()["encoder"] == "cpu"
+    hr.stop_all()
+
+
+@needs_ffmpeg
+def test_conversion_waits_when_it_is_far_ahead(hr, monkeypatch):
+    c = login(hr)
+    film(hr.MEDIA / "Films/Gladiator (2000).mkv", 40, gop=25)
+    mid = movie(c, "Gladiator")["item_id"]
+    s = hr.SESSIONS[c.post(f"/api/hls/{mid}", json={}).get_json()["sid"]]
+    s.proc.wait(20)
+    calls = []
+    s.pause = calls.append
+    monkeypatch.setattr(hr.module_of("AHEAD"), "AHEAD", 8)
+    monkeypatch.setattr(hr.module_of("AHEAD"), "BEHIND", 8)
+    s.tidy()
+    assert calls == [True] and (s.dir / "00000.m4s").exists()
+    s.last_seg = 9
+    s.tidy()
+    assert calls == [True, False] and not (s.dir / "00000.m4s").exists() and (s.dir / "00008.m4s").exists()
+    s.stop()
+
+
+def test_hdr_is_tone_mapped_and_4k_reduced(hr):
+    hr._found["zscale"] = True
+    r = {"video": {"codec": "hevc", "h": 2160, "hdr": "pq", "mime": "hvc1.2.4.L150.B0"}}
+    cmd = " ".join(hr.transcode_cmd("ffmpeg", "f.mkv", r))
+    assert "tonemap" in cmd and "scale=-2:1080" in cmd and "libx264" in cmd
+    kept = " ".join(hr.transcode_cmd("ffmpeg", "f.mkv", r, vc=True))     # le navigateur lit le HEVC : image gardée
+    assert "-c:v copy" in kept and "hvc1" in kept and "tonemap" not in kept
+
+
+@needs_ffmpeg
+def test_real_hdr_conversion_works(hr):
+    if not hr.has_zscale():
+        pytest.skip("ffmpeg sans zscale")
+    f = hr.MEDIA / "Films/Gladiator (2000).mkv"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=3:size=640x360:rate=25", "-pix_fmt", "yuv420p10le",
+                    "-c:v", "libx265", "-x265-params", "log-level=none:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc", str(f)], check=True)
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    v = c.get(f"/api/tracks/{mid}").get_json()["video"]
+    assert v["codec"] == "hevc" and v["hdr"] == "pq" and v["bits"] == 10 and v["mime"].startswith("hvc1.2")
+    hr.CFG["encoder"] = "cpu"
+    assert c.post(f"/api/hls/{mid}", json={}).get_json()["copy"] is False
+    assert c.post(f"/api/hls/{mid}", json={"vc": True}).get_json()["copy"] is True
+    hr.stop_all()
+
+
+@needs_ffmpeg
+def test_preview_images_and_ass_subtitles(hr):
+    c = login(hr)
+    film(hr.MEDIA / "Films/Gladiator (2000).mkv", 25)
+    mid = movie(c, "Gladiator")["item_id"]
+    r = c.get(f"/preview/{mid}/1")
+    assert r.status_code == 200 and r.data[:2] == b"\xff\xd8" and c.get(f"/preview/{mid}/99").status_code == 404
+    (hr.MEDIA / "Films/Gladiator (2000).en.ass").write_text(
+        "[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        "Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n")
+    s = next(s for s in c.get(f"/api/tracks/{mid}").get_json()["subs"] if s["code"] == "eng")
+    assert "Hello" in c.get(s["url"]).get_data(as_text=True)
+
+
+# ---------- 3.1.0 : bibliothèque, rôles, réglages ----------
+def test_next_episode_shows_up_in_resume(hr):
+    c = login(hr)
+    e1, e2 = lib_of(c)["shows"][0]["seasons"]["1"]
+    c.post(f"/api/progress/{e1['item_id']}", json={"pos": 980, "dur": 1000})
+    lib = lib_of(c)
+    assert lib["cont"][0]["item_id"] == e2["item_id"] and lib["cont"][0]["next"] is True
+    assert (lib["shows"][0]["total"], lib["shows"][0]["left"]) == (2, 1)
+    c.post("/api/drop", json={"key": lib["shows"][0]["key"]})
+    assert lib_of(c)["cont"] == []
+    c.post("/api/seen-many", json={"ids": [e1["item_id"], e2["item_id"]], "seen": 1})
+    lib = lib_of(c)
+    assert lib["shows"][0]["left"] == 0 and lib["cont"] == []        # série finie : plus rien à reprendre
+
+
+def test_light_library_details_and_cache(hr):
+    c = login(hr)
+    r = c.get("/api/library?lite=1", headers={"Accept-Encoding": "gzip"})
+    assert r.headers["Content-Encoding"] == "gzip"
+    r = c.get("/api/library?lite=1")
+    show = r.get_json()["shows"][0]
+    assert "seasons" not in show and "overview" not in show and "S01E02" in show["files"]
+    assert c.get("/api/library?lite=1", headers={"If-None-Match": r.headers["ETag"]}).status_code == 304
+    full = c.get("/api/item", query_string={"key": show["key"]}).get_json()
+    assert len(full["seasons"]["1"]) == 2 and c.get("/api/item?key=rien").status_code == 404
+
+
+def test_roles(hr):
+    admin, user = login(hr, "A"), login(hr, "B")
+    ids = {p["name"]: p["id"] for p in admin.get("/api/profiles").get_json()}
+    assert [p["role"] for p in admin.get("/api/profiles").get_json()] == ["admin", "user"]
+    m = movie(user, "Gladiator")
+    assert user.post("/api/badges", json={"name": "x", "keys": [m["key"]]}).status_code == 403
+    assert user.post(f"/api/profiles/{ids['B']}", json={"role": "admin"}).status_code == 403
+    assert user.get("/api/settings").status_code == 403
+    assert user.post(f"/api/progress/{m['item_id']}", json={"pos": 50, "dur": 100}).status_code == 200
+    assert admin.post(f"/api/profiles/{ids['A']}", json={"role": "user"}).status_code == 409
+    assert admin.delete(f"/api/profiles/{ids['A']}").status_code == 409
+    assert user.delete(f"/api/profiles/{ids['A']}").status_code == 403
+
+
+def test_child_only_sees_allowed_titles(hr):
+    admin, kid = login(hr, "A"), login(hr, "Petit")
+    pid = kid.get("/api/me").get_json()["id"]
+    assert admin.post(f"/api/profiles/{pid}", json={"role": "child", "max_age": 10}).status_code == 200
+    g, inc = movie(admin, "Gladiator"), movie(admin, "Inception")
+    assert lib_of(kid)["movies"] == [] and lib_of(kid)["videos"] == []           # âge inconnu : caché
+    admin.post("/api/age", json={"key": g["key"], "age": 0})
+    admin.post("/api/age", json={"key": inc["key"], "age": 12})
+    assert [m["title"] for m in lib_of(kid)["movies"]] == ["Gladiator"]
+    assert kid.get(f"/stream/{g['item_id']}").status_code == 200
+    for url in (f"/stream/{inc['item_id']}", f"/api/tracks/{inc['item_id']}", f"/api/link/{inc['item_id']}", f"/preview/{inc['item_id']}/0"):
+        assert kid.get(url).status_code == 403
+    assert kid.post(f"/api/hls/{inc['item_id']}", json={}).status_code == 403
+    assert kid.get("/api/item", query_string={"key": inc["key"]}).status_code == 404
+    assert kid.delete(f"/api/profiles/{pid}").status_code == 403
+
+
+def test_age_from_tmdb(hr):
+    rel = lambda **k: {"release_dates": {"results": [{"iso_3166_1": c, "release_dates": [{"certification": v}]} for c, v in k.items()]}}
+    assert hr.age_of(rel(FR="U", US="R")) == 0 and hr.age_of(rel(FR="12")) == 12 and hr.age_of(rel(US="PG-13")) == 12
+    assert hr.age_of({"content_ratings": {"results": [{"iso_3166_1": "US", "rating": "TV-MA"}]}}) == 16 and hr.age_of({}) == -1
+
+
+def test_own_code_colour_and_avatar(hr):
+    c = login(hr, pin="1")
+    assert c.post("/api/prefs", json={"pin": "2", "old": "0"}).status_code == 403
+    assert c.post("/api/prefs", json={"pin": "2", "old": "1", "color": "#3366cc"}).status_code == 200
+    r = c.post("/api/avatar", data={"file": (io.BytesIO(png()), "a.png")}, content_type="multipart/form-data").get_json()
+    anon = hr.app.test_client()
+    p = anon.get("/api/profiles").get_json()[0]
+    assert p["avatar"] == r["avatar"] and p["color"] == "#3366cc"
+    assert anon.get("/avatar/" + r["avatar"]).status_code == 200 and anon.get("/avatar/secret.key").status_code == 404
+
+
+def test_other_sites_cannot_act(hr):
+    c = login(hr)
+    assert c.post("/api/scan", headers={"Origin": "http://mechant.example"}).status_code == 403
+    assert c.get("/api/settings", headers={"Host": "mechant.example"}).status_code in (401, 403)
+
+
+def test_settings_page(hr, monkeypatch):
+    c = login(hr)
+    monkeypatch.setattr(threading, "Thread", lambda *a, **k: types.SimpleNamespace(start=lambda: None))
+    monkeypatch.setattr(hr.module_of("restart"), "restart", lambda: None)
+    s = c.get("/api/settings").get_json()
+    assert s["folders"] == [str(hr.MEDIA)] and "tmdb_api_key" not in s and s["has_tmdb"] is False
+    assert c.get("/api/settings", environ_overrides={"REMOTE_ADDR": "192.168.1.9"}).status_code == 403
+    assert c.post("/api/settings", json={"port": 0}).status_code == 400
+    assert c.post("/api/settings", json={"vlc_path": "/nulle/part"}).status_code == 400
+    r = c.post("/api/settings", json={"port": 5050, "tmdb_api_key": "k" * 32, "folders": [str(hr.MEDIA), "D:\\Films"]}).get_json()
+    assert r["restart"] and r["scan"]
+    saved = json.loads(hr.CFG_FILE.read_text(encoding="utf-8"))
+    assert saved["port"] == 5050 and saved["folders"][1] == "D:/Films" and saved["tmdb_api_key"] == "k" * 32
+    c.post("/api/settings", json={"tmdb_api_key": ""})
+    assert hr.CFG["tmdb_api_key"] == "k" * 32                          # vide : la clé est gardée
+    dirs = c.get("/api/browse", query_string={"path": str(hr.MEDIA)}).get_json()["dirs"]
+    assert [d["name"] for d in dirs] == ["Films", "Series"]
+
+
+def test_config_with_windows_backslashes(hr):
+    assert hr.parse_cfg(r'{"folders": ["E:\Films", "D:\new\tv"], "port": 5000}')["folders"] == ["E:/Films", "D:/new/tv"]
+    assert hr.parse_cfg(r'{"folders": ["\\\\nas\\films"]}')["folders"] == ["\\\\nas\\films"]
+    with pytest.raises(ValueError):
+        hr.parse_cfg('{"folders": [')
+
+
+def test_scan_asked_during_a_scan_is_not_lost(hr, monkeypatch):
+    runs = []
+    mod = hr.module_of("scan_files")
+
+    def fake():
+        runs.append(1)
+        if len(runs) == 1:
+            hr.run_scan()
+    monkeypatch.setattr(mod, "scan_files", fake)
+    hr.run_scan()
+    assert len(runs) == 2 and hr.status["running"] is False
+
+
+def test_restore_a_backup(hr):
+    login(hr, "Avant")
+    b = hr.backup_db("20260101")
+    login(hr, "Après")
+    assert "restaurée" in hr.restore(b)
+    with hr.db() as c:
+        assert [r["name"] for r in c.execute("SELECT name FROM profiles")] == ["Avant"]
+
+
+def test_online_subtitles(hr, monkeypatch):
+    c = login(hr)
+    mid = movie(c, "Gladiator")["item_id"]
+    assert c.get(f"/api/subs/{mid}").status_code == 501
+    hr.CFG["opensubtitles_key"] = "k"
+    replies = {"GET": {"data": [{"attributes": {"language": "fr", "release": "X", "download_count": 3, "files": [{"file_id": 7}]}}]},
+               "POST": {"link": "https://dl.example/x.srt"}}
+    monkeypatch.setattr(hr.requests, "request", lambda m, *a, **k: types.SimpleNamespace(status_code=200, raise_for_status=lambda: None, json=lambda: replies[m]))
+    monkeypatch.setattr(hr.requests, "get", lambda *a, **k: types.SimpleNamespace(raise_for_status=lambda: None, content=b"1\n00:00:01,000 --> 00:00:02,000\nOk\n"))
+    found = c.get(f"/api/subs/{mid}").get_json()
+    assert found == [{"file": 7, "name": "X", "count": 3, "lang": "fre"}]
+    assert c.post(f"/api/subs/{mid}", json=found[0]).status_code == 200
+    s = next(s for s in c.get(f"/api/tracks/{mid}").get_json()["subs"] if "téléchargé" in s["label"])
+    assert s["code"] == "fre" and "Ok" in c.get(s["url"]).get_data(as_text=True)
+
+
+def test_new_files_are_noticed(hr, monkeypatch):
+    done = threading.Event()
+    w = hr.module_of("QUIET")
+    if not w.Observer:
+        pytest.skip("watchdog absent")
+    monkeypatch.setattr(w, "QUIET", .3)
+    monkeypatch.setattr(w, "run_scan", done.set)
+    w.restart()
+    try:
+        time.sleep(.3)
+        (hr.MEDIA / "Films/notes.txt").write_text("rien")
+        assert not done.wait(.8)                                       # un fichier quelconque ne lance rien
+        (hr.MEDIA / "Films/Alien (1979).mkv").write_bytes(b"x")
+        assert done.wait(6)
+    finally:
+        hr.CFG["watch_folders"] = False
+        w.restart()
+
+
+# ---------- application de bureau ----------
+def test_window_command_and_closing_rule(hr):
+    cmd = hr.window_cmd("msedge.exe", 5000, hr.BASE / "window")
+    assert cmd[1] == "--app=http://127.0.0.1:5000/?app=1" and "--window-size=1280,820" in cmd
+    (hr.BASE / "window/Default").mkdir(parents=True)
+    assert "--window-size=1280,820" not in hr.window_cmd("msedge.exe", 5000, hr.BASE / "window")   # taille retenue ensuite
+    hr.CFG.update(on_close="auto", host="127.0.0.1")
+    assert not hr.stays()
+    hr.CFG["host"] = "0.0.0.0"
+    assert hr.stays()
+    hr.CFG["on_close"] = "quit"
+    assert not hr.stays()
+
+
+def test_desktop_addresses(hr, monkeypatch):
+    c = login(hr)
+    far = {"REMOTE_ADDR": "192.168.1.9"}
+    assert hr.app.test_client().get("/api/hello").get_json() == {"app": "HomeReel"}
+    opened = []
+    monkeypatch.setattr(hr.module_of("open_window"), "open_window", lambda: opened.append(1))
+    hr.STATE["active"] = True
+    anon = hr.app.test_client()
+    assert anon.post("/api/desktop/show").status_code == 200 and opened == [1]
+    assert anon.post("/api/desktop/show", environ_overrides=far).status_code == 403
+    assert anon.post("/api/desktop/show", headers={"Origin": "http://mechant.example"}).status_code == 403
+    assert c.post("/api/desktop/quit", environ_overrides=far).status_code == 403          # un téléphone n'éteint pas le PC
+    assert c.get("/api/desktop").get_json()["memory"]["server"] > 5
+    hr.STATE["active"] = False
+    assert c.post("/api/desktop/quit").status_code == 409
+
+
+def test_light_start_does_not_load_heavy_libraries(hr):
+    code = "import sys; sys.path.insert(0, sys.argv[1]); from homereel import server; print([m for m in ('requests', 'guessit', 'PIL.Image') if m in sys.modules])"
+    root = str(Path(__file__).resolve().parent.parent)
+    out = subprocess.run([sys.executable, "-c", code, root], capture_output=True, text=True, env={**os.environ, "HOMEREEL_HOME": str(hr.BASE)})
+    assert out.stdout.strip() == "[]", out.stderr
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows seulement")
+def test_windows_tray_and_windows_list(hr):
+    from homereel import tray
+    t = threading.Thread(target=tray.run, args=(lambda: None, lambda: None, lambda: None, lambda: ""), daemon=True)
+    t.start()
+    time.sleep(1.5)
+    assert t.is_alive() and tray._icon["data"] is not None      # la boucle de messages tourne
+    tray.remove()
+    assert hr.windows_of(os.getpid()) == []
+    assert hr.find_browser()

@@ -6,15 +6,19 @@ import threading
 import time
 from pathlib import Path
 
-import requests
 from flask import abort, jsonify, request
-from guessit import guessit
 
-from .core import CFG, app, db, first, status
-from .tmdbapi import apply_tmdb, backfill_meta, fetch_episodes, fetch_meta
+from .core import CFG, app, db, first, requests, status, under
+from .moves import adopt, find_moves, stat_of
+from .tmdbapi import apply_tmdb, backfill_meta, drop_bad_images, fetch_episodes, fetch_meta
 from .art import purge_art
 from .videos import scan_videos
 from .media import probe
+
+
+def guessit(rel):
+    from guessit import guessit as read   # chargé seulement s'il y a de nouveaux fichiers
+    return read(rel)
 
 
 EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".webm", ".wmv", ".iso", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts",
@@ -72,7 +76,8 @@ def find_media():
     return out, skipped
 
 
-def add_item(c, path, rel, root_name, forced=None):
+def identify(path, rel, root_name, forced=None):
+    """Devine film ou série, titre, année, saison et épisode d'après le nom du fichier."""
     g = guessit(rel)
     ep, season = first(g.get("episode")), first(g.get("season"))
     hinted = bool(HINT.search(f"{root_name}/{rel}"))
@@ -83,10 +88,16 @@ def add_item(c, path, rel, root_name, forced=None):
     title = str(first(g.get("title")) or Path(path).stem)
     year = first(g.get("year"))
     kind = "tv" if is_tv else "movie"
-    key = f"{kind}:{title.lower()}:{'' if is_tv else (year or '')}"  # une série n'a pas d'année dans son identité
-    c.execute("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", (key, kind, title, None if is_tv else year))
-    c.execute("INSERT INTO items(path,key,season,episode) VALUES(?,?,?,?)",
-              (path, key, (season or 1) if is_tv else None, ep if is_tv else None))
+    return {"key": f"{kind}:{title.lower()}:{'' if is_tv else (year or '')}",  # une série n'a pas d'année dans son identité
+            "kind": kind, "title": title, "year": None if is_tv else year,
+            "season": (season or 1) if is_tv else None, "episode": ep if is_tv else None}
+
+
+def add_item(c, path, rel, root_name, forced=None):
+    d = identify(path, rel, root_name, forced)
+    c.execute("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", (d["key"], d["kind"], d["title"], d["year"]))
+    c.execute("INSERT INTO items(path,key,season,episode,size,mtime) VALUES(?,?,?,?,?,?)",
+              (path, d["key"], d["season"], d["episode"], *stat_of(path)))
 
 
 def merge_tv_keys():
@@ -118,12 +129,26 @@ def scan_files():
     if not gone:
         merge_tv_keys()
     with db() as c:
-        known = {r["path"] for r in c.execute("SELECT i.path FROM items i LEFT JOIN meta m ON m.key=i.key WHERE COALESCE(m.kind, '') != 'video'")}
+        rows = {r["path"]: r for r in c.execute("""SELECT i.* FROM items i LEFT JOIN meta m ON m.key=i.key
+                                                   WHERE COALESCE(m.kind, '') != 'video'""")}
+        known = set(rows)
         over = {r["path"]: r["kind"] for r in c.execute("SELECT * FROM overrides")}
-        for p in known - set(found):
-            if any(p.startswith(r) for r in gone):  # disque débranché : on garde tout
-                continue
-            c.execute("DELETE FROM items WHERE path=?", (p,))
+        lost = [rows[p] for p in known - set(found) if not any(under(p, r) for r in gone)]   # disque débranché : on garde tout
+        for old, path in find_moves(lost, [p for p in found if p not in known]):   # renommé ou déplacé : même élément
+            try:
+                rel, rn = found[path]
+                adopt(c, old, path, identify(path, rel, rn, over.get(old["path"])))
+                known.add(path)
+                lost.remove(old)
+            except Exception as e:
+                errors.append({"path": path, "error": f"{type(e).__name__}: {e}"})
+        for r in lost:
+            c.execute("DELETE FROM items WHERE id=?", (r["id"],))
+        for p, r in rows.items():
+            if p in found:
+                st = stat_of(p)
+                if (r["size"], r["mtime"]) != st:
+                    c.execute("UPDATE items SET size=?, mtime=? WHERE id=?", (*st, r["id"]))
         for path, (rel, rn) in found.items():
             if path in known:
                 continue
@@ -147,7 +172,7 @@ def probe_all():
         return
     with db() as c:
         ids = [r["id"] for r in c.execute("""SELECT id FROM items WHERE id NOT IN
-                                  (SELECT item_id FROM item_probe WHERE data LIKE '%"v": 3%')""")]
+                                  (SELECT item_id FROM item_probe WHERE data LIKE '%"v": 4%')""")]
     for n, i in enumerate(ids, 1):
         status["msg"] = f"Analyse des pistes {n}/{len(ids)}"
         try:
@@ -156,9 +181,27 @@ def probe_all():
             continue
 
 
+LOCK = threading.Lock()
+AGAIN = threading.Event()
+
+
 def run_scan(fn=None):
-    if status["running"]:
+    if not LOCK.acquire(blocking=False):
+        AGAIN.set()   # demandé pendant un scan : on repasse juste après, rien n'est oublié
         return
+    try:
+        while True:
+            AGAIN.clear()
+            _scan(fn)
+            if not AGAIN.is_set():
+                break
+            fn = None
+    finally:
+        status["running"] = False
+        LOCK.release()
+
+
+def _scan(fn):
     status.update(running=True, msg="Analyse des fichiers…")
     try:
         if fn:
@@ -166,6 +209,7 @@ def run_scan(fn=None):
         else:
             scan_files()
             REPORT["missing"] = REPORT["missing"] + scan_videos()
+            drop_bad_images()
             fetch_meta()
             backfill_meta()
             fetch_episodes()
@@ -175,8 +219,6 @@ def run_scan(fn=None):
     except Exception as e:
         status["msg"] = f"Erreur de scan : {e}"
         REPORT["errors"].append({"path": "", "error": f"{type(e).__name__}: {e}"})
-    finally:
-        status["running"] = False
 
 
 @app.post("/api/fix")

@@ -1,12 +1,16 @@
 <!doctype html>
-<html lang="fr" data-theme="cinema">
+<html lang="fr" data-theme="cinema" translate="no">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d0d10">
+  <meta name="google" content="notranslate">
   <title>HomeReel</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.webmanifest">
   <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/style.css">
+  <style id="cue-style"></style>
 </head>
 <body>
 
@@ -16,22 +20,23 @@
   <div id="app" hidden>
     <header class="top">
       <a class="logo" href="/">Home<span>Reel</span></a>
-      <nav class="tabs" aria-label="Catégories">
-        <button id="t-movies" class="on">Films</button>
-        <button id="t-shows">Séries</button>
-        <button id="t-videos">Vidéos</button>
+      <nav class="tabs" aria-label="Bibliothèques">
+        <button id="t-movies" class="on" data-i="film">Films</button>
+        <button id="t-shows" data-i="tv">Séries</button>
+        <button id="t-videos" data-i="video">Vidéos</button>
       </nav>
       <label class="search">
         <span class="sr">Rechercher</span>
-        <input type="search" id="q" placeholder="Rechercher un titre, une saga…" autocomplete="off">
+        <input type="search" id="q" placeholder="Rechercher un titre, un acteur, une saga…" autocomplete="off">
       </label>
       <div class="actions">
-        <button class="btn ghost" id="filters-btn" aria-haspopup="true">Filtres<span class="dot" id="filters-dot" hidden></span></button>
+        <button class="btn round" id="search-btn" aria-label="Rechercher" data-i="search"></button>
+        <button class="btn ghost" id="filters-btn" aria-haspopup="true" data-i="filter"><span class="lbl">Filtres</span><span class="dot" id="filters-dot" hidden></span></button>
         <button class="avatar" id="avatar-btn" aria-haspopup="true" aria-label="Menu du profil"></button>
       </div>
     </header>
 
-    <div id="scanbar" class="scanbar" hidden><span id="st"></span></div>
+    <div id="scanbar" class="scanbar" role="status" hidden><span id="st"></span></div>
 
     <!-- Filtres -->
     <div id="filters" class="pop" hidden>
@@ -44,7 +49,8 @@
           <option value="note">Note</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" id="lf"> Seulement les films dans ma langue</label>
+      <label class="check"><input type="checkbox" id="uf"> Seulement ce que je n’ai pas vu</label>
+      <label class="check"><input type="checkbox" id="lf"> Seulement dans ma langue</label>
     </div>
 
     <!-- Menu du profil -->
@@ -60,19 +66,22 @@
       </label>
       <p class="label">Thème</p>
       <div id="themes"></div>
+      <label class="check"><input type="checkbox" id="tv"> Mode TV (télécommande)</label>
       <hr>
-      <button class="menu-item" id="scan">Actualiser la bibliothèque</button>
-      <button class="menu-item" id="diag">Diagnostic</button>
+      <button class="menu-item" id="mine">Mon profil</button>
+      <button class="menu-item" id="people" data-admin>Profils et rôles</button>
+      <button class="menu-item" id="settings" data-admin>Réglages</button>
+      <button class="menu-item" id="scan" data-admin>Actualiser la bibliothèque</button>
+      <button class="menu-item" id="diag" data-admin>Diagnostic</button>
       <button class="menu-item" id="logout">Changer de profil</button>
+      <button class="menu-item" id="quit" hidden>Quitter HomeReel</button>
       <p class="small" id="menu-status"></p>
     </div>
 
     <main>
       <section id="hero" hidden></section>
-      <section id="rail-sec" hidden>
-        <h2 class="sec">Aussi en cours</h2>
-        <div id="cont" class="rail"></div>
-      </section>
+      <div id="rails" hidden></div>
+      <h2 class="sec" id="all-t" hidden></h2>
       <div id="chips" hidden></div>
       <div id="bulk" hidden></div>
       <datalist id="bnames"></datalist>
@@ -81,26 +90,36 @@
     </main>
   </div>
 
-  <!-- Fiche d'un film ou d'une série, diagnostic -->
+  <!-- Fiche, réglages, diagnostic -->
   <div id="ov" hidden>
-    <div id="panel" role="dialog" aria-modal="true"></div>
-    <button class="x" id="close" aria-label="Fermer">×</button>
+    <div id="panel" tabindex="-1" role="dialog" aria-modal="true"></div>
+    <button class="x" id="close" aria-label="Fermer" data-i="close"></button>
   </div>
 
-  <!-- Petite boîte de saisie / confirmation (rempli par app.js) -->
-  <div id="dlg" hidden>
+  <!-- Lecteur (rempli par player.js) -->
+  <div id="player" tabindex="-1" role="dialog" aria-modal="true" aria-label="Lecteur" hidden></div>
+
+  <!-- Petite boîte de saisie / confirmation -->
+  <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-t" hidden>
     <form id="dlg-form">
       <h2 id="dlg-t"></h2>
       <p id="dlg-x" class="small"></p>
-      <input type="text" id="dlg-in" maxlength="40" autocomplete="off">
+      <input type="text" id="dlg-in" maxlength="40" autocomplete="off" list="bnames">
       <div class="row">
         <button class="btn primary" id="dlg-ok" type="submit">Valider</button>
         <button class="btn" id="dlg-no" type="button">Annuler</button>
       </div>
     </form>
   </div>
-  <div id="toast" hidden></div>
+  <div id="toast" role="status" hidden></div>
 
+  <script src="/static/js/util.js"></script>
+  <script src="/static/js/nav.js"></script>
+  <script src="/static/js/library.js"></script>
+  <script src="/static/js/card.js"></script>
+  <script src="/static/js/player.js"></script>
+  <script src="/static/js/videos.js"></script>
+  <script src="/static/js/admin.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

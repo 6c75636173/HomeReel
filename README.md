@@ -2,23 +2,28 @@
 
 Une médiathèque **locale** façon Plex / Jellyfin pour parcourir ses films et séries (DVD numérisés) sous forme de grille de jaquettes, sans jamais chercher un nom de fichier.
 
-Version actuelle : **1.9.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
+Version actuelle : **3.2.0** (voir [`CHANGELOG.md`](CHANGELOG.md)) · [English version](README.en.md)
 
 ## Fonctionnalités
 
+- **Application Windows** légère : sa fenêtre, son icône près de l'horloge, ses raccourcis
 - Scan automatique de tes dossiers vidéo : reconnaissance du titre, de l'année, de la saison et de l'épisode
 - Jaquettes, résumés, genres, notes et images de fond récupérés sur [TMDB](https://www.themoviedb.org), puis conservés en local (fonctionne ensuite hors ligne)
 - Fiche détaillée au clic : durée, réalisateur, distribution, titres proches déjà présents dans ta bibliothèque, noms, résumés et vignettes des épisodes
 - Un clic sur un acteur affiche tous ses titres de ta bibliothèque
 - Correction en un clic d'une mauvaise jaquette
-- Reprise de lecture, « vu / non vu », rangée « Continuer », épisode suivant automatique
-- Profils façon « Qui regarde ? », avec code facultatif : progression et rangée « Continuer » propres à chaque personne
-- Lecteur intégré : langue audio, mixage stéréo, vitesse de lecture, saut de l'intro des séries, sous-titres externes (`.srt`) et intégrés aux `.mkv` (texte ou image)
+- Reprise de lecture, « vu / non vu », accueil en rangées (reprendre, à suivre, ajouts récents, à regarder ce soir, sagas, genres), épisode suivant avec compte à rebours
+- Profils façon « Qui regarde ? », avec code facultatif, photo et rôle : administrateur, utilisateur ou **enfant** (seulement les titres de son âge)
+- **Page Réglages** : dossiers, clé TMDB, accès réseau… sans éditer de fichier
+- Nouveaux fichiers ajoutés tout seuls ; un fichier renommé ou déplacé garde sa progression
+- **Mode TV** : tout se pilote à la télécommande ou aux flèches
+- Lecteur plein cadre : langue audio, qualité, vitesse, aperçu sur la barre, saut de l'intro, sous-titres externes (`.srt`, `.vtt`, `.ass`), intégrés, ou cherchés en ligne
+- Conversion à la volée par la carte graphique si possible, HDR adapté aux écrans normaux
 - Fluide même avec plusieurs milliers de films : les affiches s'affichent par paquets au fil du défilement
 - **Images personnelles** : ajoute ta propre affiche, image de fond ou image d'épisode quand il n'y en a pas (ou si tu préfères la tienne)
 - **Bibliothèque « Vidéos »** pour tes clips courts (type YouTube), rangés en catégories-tuiles : Garry's Mod, Minecraft…
 - Affiches chargées au fil du défilement, en version légère : la page s'ouvre vite, même sur téléphone
-- Trois thèmes au choix (menu du profil) : Nuit de cinéma, Salle de projection, Verre dépoli
+- Quatre thèmes au choix (menu du profil) : Nuit de cinéma, Salle de projection, Verre dépoli, Grand jour
 - Sauvegarde quotidienne de la base (badges, profils, progression)
 - Langue préférée par profil : le lecteur choisit seul la piste (ou les sous-titres) dans ta langue, et un badge « VF » signale les films qui l'ont
 - Page « Diagnostic » : erreurs de scan, films non reconnus, doublons et formats ignorés, avec correction film / série
@@ -63,19 +68,34 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 ## Installation (Windows)
 
 1. Installer [Python](https://www.python.org/downloads/) 3.10 ou plus, en cochant **« Add python.exe to PATH »**.
-2. Dans le dossier du projet, copier `config.example.json` en `config.json`.
-3. Créer un compte gratuit sur [themoviedb.org](https://www.themoviedb.org), récupérer la **clé d'API** (Paramètres, puis API) et la coller dans `config.json`.
-4. Dans `config.json`, remplacer `folders` par les dossiers qui contiennent tes vidéos, avec des `/` (par exemple `"E:/Films"`). Évite de pointer vers un disque entier : le scan serait long.
-5. Installer les dépendances, puis lancer :
+2. Dans le dossier du projet, ouvrir PowerShell et lancer :
    ```
-   python -m pip install -r requirements.txt
-   python app.py
+   python installer.py
    ```
-   Le navigateur s'ouvre sur http://127.0.0.1:5000.
+   HomeReel s'ouvre dans sa fenêtre, et un raccourci est créé sur le bureau et dans le menu Démarrer. Crée ton profil : le premier est administrateur.
+3. Dans la page **Réglages** (elle est proposée tant que la bibliothèque est vide, puis dans le menu de l'avatar), ajoute les dossiers de tes films et séries. Évite de choisir un disque entier : le scan serait long.
+4. Pour les affiches et les résumés, crée un compte gratuit sur [themoviedb.org](https://www.themoviedb.org), récupère la **clé d'API** (Paramètres, puis API) et colle-la dans les réglages. Le bouton « Tester » la vérifie.
+5. Pour les formats que le navigateur ne lit pas, installe [ffmpeg](https://ffmpeg.org) : `winget install ffmpeg`.
 
-**Lancement en un double-clic** : crée un raccourci Windows (clic droit sur le bureau, Nouveau, Raccourci) avec l'emplacement `python "C:\chemin\vers\HomeReel\app.py"`, puis dans ses propriétés renseigne « Démarrer dans » avec le dossier du projet. Le fichier `HomeReel.bat` fait la même chose, mais Windows peut le bloquer s'il vient d'un téléchargement (voir Dépannage).
+**Mise à jour depuis une version précédente** : remplace les fichiers du projet en gardant `config.json`, `homereel.db`, `secret.key`, `custom/`, `cache/` et `backups/`, puis lance `python installer.py`. Ton premier profil devient administrateur, les autres deviennent utilisateurs : change les rôles dans « Profils et rôles ».
+
+**Désinstaller** : `python installer.py --retirer` enlève les raccourcis et le démarrage automatique ; tes données restent dans le dossier.
+
+## Application de bureau
+
+- **Fenêtre** : elle utilise Edge, déjà présent dans Windows, sans onglets ni barre d'adresse. Relancer HomeReel remet la fenêtre existante devant.
+- **Fermer la fenêtre** quitte tout, sauf si les autres appareils de la maison ont accès à HomeReel : le serveur reste alors près de l'horloge (Réglages, « Quand je ferme la fenêtre »).
+- **Icône près de l'horloge** : clic pour ouvrir, clic droit pour actualiser ou quitter.
+- **Démarrer avec Windows** : dans les réglages, désactivé par défaut. HomeReel démarre alors sans ouvrir sa fenêtre.
+- **Raccourcis** : **Ctrl+F** rechercher, **Ctrl+1 / 2 / 3** films, séries, vidéos, **Ctrl+,** réglages, flèches pour passer d'une affiche à l'autre, clic droit sur une affiche pour les actions rapides.
+- **Mémoire** : la consommation du moment est affichée dans les réglages. Pendant un film, ou fenêtre réduite depuis 30 secondes, les affiches quittent la mémoire.
+- **En console** (serveur sans écran, autre système) : `python app.py` fonctionne comme avant, dans le navigateur.
+
+En cas de souci au lancement, regarde `homereel.log` et `homereel-erreur.log` dans le dossier du projet.
 
 ## Options de `config.json`
+
+Tout se règle dans la page **Réglages**, ouverte sur le PC qui héberge HomeReel avec un profil administrateur. Le fichier reste modifiable à la main (HomeReel arrêté) :
 
 | Option | Rôle |
 |---|---|
@@ -83,10 +103,15 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 | `folders` | Dossiers à scanner (films et séries) |
 | `video_folders` | Dossiers de la bibliothèque Vidéos (clips courts). Le premier sous-dossier devient la catégorie |
 | `port` | Port de l'application (5000 par défaut) |
-| `open_browser` | Ouvre le navigateur au lancement |
+| `open_browser` | Ouvre le navigateur au lancement (en console seulement) |
+| `on_close` | Fenêtre fermée : `auto` (continuer si la maison a accès), `quit` ou `tray` |
 | `vlc_path` | Chemin de VLC pour « Ouvrir dans le lecteur du PC » (sinon lecteur par défaut) |
 | `host` | `127.0.0.1` : ce PC seulement. `0.0.0.0` : tout le réseau local |
 | `backups_keep` | Nombre de sauvegardes de la base à conserver (5 par défaut) |
+| `watch_folders` | Ajoute tout seul les nouveaux fichiers, 30 secondes après la fin de leur copie |
+| `encoder` | Conversion par `auto`, `cpu`, `nvenc` (NVIDIA), `qsv` (Intel), `amf` (AMD) ou `videotoolbox` (Apple) |
+| `max_transcodes` | Nombre de conversions d'image en même temps (2 par défaut) |
+| `opensubtitles_key` | Clé d'API OpenSubtitles.com, pour chercher des sous-titres (facultatif) |
 
 ## Accès depuis un téléphone ou une TV
 
@@ -108,47 +133,69 @@ Ce projet a été conçu avec l'aide d'une IA (Claude, d'Anthropic). Le code gé
 
 ## Interface et thèmes
 
-L'en-tête ne garde que l'essentiel : logo, **Films / Séries**, recherche (raccourci **/**), bouton **Filtres** (genre, tri, « seulement dans ma langue ») et ton **avatar**. L'avatar ouvre le menu du profil : langue audio préférée, thème, « Actualiser la bibliothèque », « Diagnostic », « Changer de profil ». En haut de la bibliothèque, un grand bandeau propose de **reprendre** le dernier film ou épisode en cours, suivi d'une rangée des autres.
+En haut : **Films / Séries / Vidéos**, la recherche (raccourci **/**), les **Filtres** (genre, tri, non vus, dans ma langue) et ton **avatar**, qui ouvre le menu : langue audio, thème, mode TV, profil, réglages, diagnostic. Sur téléphone, les onglets passent en bas de l'écran.
 
-Trois thèmes, au choix dans le menu du profil (le choix est retenu sur chaque appareil) :
+L'accueil propose de **reprendre** le dernier titre en cours, ou l'épisode à suivre, puis des rangées : ajouts récents, à regarder ce soir (un tirage par jour), sagas, genres. Les rangées apparaissent à partir de 13 titres. « ⋯ » puis « Retirer de Reprendre » enlève un titre abandonné, sans effacer sa progression.
+
+Sur les affiches : barre de progression, coche « vu », et nombre d'épisodes restants pour les séries. Le bouton **Retour** ferme le lecteur, puis la fiche.
 
 | Thème | Ambiance |
 |---|---|
 | **Nuit de cinéma** | Fond presque noir, un seul accent rouge, titres en gras sans empattement : les affiches font tout le travail |
 | **Salle de projection** | Fond prune, crème et or, titres en serif, coins arrondis, badges en forme de billets |
 | **Verre dépoli** | Graphite, panneaux translucides et flous ; la fiche d'un film prend la couleur dominante de son affiche |
+| **Grand jour** | Thème clair, accent vert d'eau |
 
 Le style est entièrement dans `static/style.css`, piloté par des variables : ajouter un thème revient à ajouter un bloc `[data-theme="..."]` et une ligne dans la liste `THEMES` de `static/app.js`.
 
+**Mode TV** (menu de l'avatar) : tout est plus grand et se pilote aux flèches, Entrée et Retour. Il s'active seul sur les navigateurs de TV reconnus.
+
 ## Lecteur : commandes
 
-Quand le navigateur sait lire le film tel quel (le cas courant, y compris le son AC3 sur la plupart des navigateurs de PC, que HomeReel demande au navigateur), c'est le **lecteur natif** : barre complète, avance rapide, tout est instantané. Quand une conversion est nécessaire (son DTS, téléphone…), HomeReel affiche ses propres commandes : barre de position cliquable sur toute la durée, lecture / pause, volume, plein écran. Raccourcis, tant que le lecteur est ouvert : **espace** ou **K** lecture / pause, **← →** reculer / avancer de 10 secondes, **↑ ↓** volume, **[ ]** vitesse de lecture, **F** plein écran, **M** muet.
+| Touche | Action |
+|---|---|
+| **espace** ou **K** | Lecture / pause |
+| **← →** | Reculer / avancer de 10 secondes (plusieurs appuis s'additionnent) |
+| **↑ ↓**, **M** | Volume, couper le son |
+| **[ ]** | Vitesse |
+| **F**, **N**, **Échap** | Plein écran, épisode suivant, retour à la fiche |
 
-**Avance rapide avec les flèches** : plusieurs appuis de suite (ou une touche maintenue) s'additionnent, avec le temps visé affiché à l'écran, puis un seul saut a lieu une fraction de seconde après la dernière pression. Pendant une conversion, un saut dans la partie déjà chargée est immédiat ; au-delà, la conversion redémarre à cet endroit pendant que la dernière image reste affichée (au lieu d'un écran noir).
+Au doigt : un appui montre ou cache les commandes, un double appui à gauche ou à droite recule ou avance. Au survol de la barre, une petite image montre le passage (avec ffmpeg). Volume, vitesse et style des sous-titres sont retenus sur l'appareil.
 
-**Passer l'intro** : dans les réglages d'un épisode, « Début ici » puis « Fin ici » mémorisent l'intro de la série. Ensuite, un bouton « Passer l'intro » apparaît pendant l'intro de chaque épisode. Si le fichier contient un chapitre nommé « intro », « opening » ou « générique », il est utilisé automatiquement.
+**Passer l'intro** : dans les réglages du lecteur, « Début ici » puis « Fin ici » mémorisent l'intro de la série. Ensuite, un bouton « Passer l'intro » apparaît pendant l'intro de chaque épisode. Un chapitre nommé « intro », « opening » ou « générique » est utilisé automatiquement.
 
-Au prochain scan, les fiches déjà enregistrées sont complétées (durée, réalisateur, distribution, titres proches) avec une requête TMDB par film.
+**Épisode suivant** : proposé pendant les 40 dernières secondes, puis lancé après un compte à rebours de 8 secondes que tu peux annuler.
 
 ## Profils
 
-Au lancement, HomeReel affiche « Qui regarde ? ». Le premier profil se crée depuis ce PC ; ensuite, seul le PC qui héberge HomeReel peut en ajouter. Chaque profil a sa progression, sa rangée « Continuer » et ses « vus ». Le code est facultatif (code oublié : `python app.py reset-pin NomDuProfil`, à lancer sur le PC), la session est retenue 30 jours sur l'appareil, et « Changer de profil » (en haut) déconnecte. Si tu viens de la version 1.1.0, ta progression existante est reprise par le premier profil créé.
+Le premier profil est **administrateur**. Ensuite, un profil ne se crée que depuis le PC qui héberge HomeReel. Chaque profil a sa progression, ses « vus », sa langue audio, sa photo ou sa couleur, et un code facultatif (« Mon profil » dans le menu). Code oublié : `python app.py reset-pin NomDuProfil`, à lancer sur le PC. La session est retenue 30 jours sur l'appareil.
 
-Chaque profil a aussi une **langue audio préférée** (liste « Audio » en haut). À l'ouverture d'un film, le lecteur choisit la piste dans cette langue si elle existe, sinon les sous-titres dans cette langue, sinon il te prévient. Un badge (« VF » pour le français) signale les films qui ont cette piste, et le filtre « Avec ma langue » les isole. Les pistes sont lues par ffprobe en arrière-plan après chaque scan, une seule fois par fichier.
+| Rôle | Ce qu'il peut faire |
+|---|---|
+| **Administrateur** | Tout : fiches, images, badges, catégories, diagnostic, rôles. Les réglages demandent en plus d'être sur le PC |
+| **Utilisateur** | Regarder, marquer vu, enregistrer une intro, chercher des sous-titres |
+| **Enfant** | Voir seulement les titres autorisés jusqu'à son âge. Le serveur refuse les autres, même avec leur adresse |
+
+L'âge conseillé vient de TMDB (classification française, sinon américaine). **Un titre dont l'âge est inconnu est caché aux enfants** ; un administrateur peut le fixer depuis la fiche, menu « ⋯ », « Âge conseillé ». Les vidéos personnelles sont cachées tant qu'on ne leur a pas donné d'âge. Mets un code aux profils adultes, sinon un enfant peut les ouvrir.
+
+**Langue audio préférée** : le lecteur choisit la piste dans cette langue si elle existe, sinon les sous-titres dans cette langue, sinon il te prévient. Un badge (« VF ») signale les films qui ont cette piste.
 
 ## Lecture
 
-- **Formats** : `.mp4` et la plupart des `.mkv` passent directement. Pour les autres (`.avi`, audio DTS…), HomeReel convertit à la volée si [ffmpeg](https://ffmpeg.org) est installé (`winget install ffmpeg`). Le lecteur a ses propres commandes : un clic sur la barre de position va à cet instant, y compris pendant une conversion (compter 1 à 2 secondes d'attente, le temps de relancer ffmpeg). Les téléphones lisent moins de formats que les PC : ffmpeg y est plus souvent nécessaire.
-- **Audio** : le lecteur liste les pistes du fichier (par exemple « Français · AC3 5.1 »). Changer de piste ou choisir le mixage stéréo lance une conversion ffmpeg à partir de l'endroit où tu en es. Il faut **ffmpeg et ffprobe** (installés ensemble).
-- **Sous-titres** : les `.srt` placés à côté de la vidéo (`Film.mkv`, `Film.fr.srt`) et les sous-titres texte intégrés aux `.mkv`, au choix dans le lecteur. L'extraction d'un sous-titre intégré peut prendre un moment la première fois.
-- **Sous-titres image** (DVD, Blu-ray) : ils sont listés avec la mention « image, incrustée ». Les choisir fait **incruster le texte dans la vidéo** par ffmpeg, ce qui oblige à ré-encoder l'image : c'est plus lourd pour le processeur, et ça redémarre la lecture. Ils ne sont jamais choisis automatiquement.
-- **DVD non convertis** : les `.iso` et les dossiers `VIDEO_TS` sont listés et s'ouvrent dans VLC (renseigne `vlc_path`).
+- **Lecture directe** : quand le navigateur sait lire le fichier, il le reçoit tel quel. HomeReel lui demande s'il connaît le codec (HEVC / H.265, AV1, AC3…) au lieu de convertir par précaution.
+- **Conversion** : sinon, ffmpeg convertit à la volée. Si seul le son pose problème (DTS, par exemple), l'image est gardée telle quelle et le processeur travaille très peu. Un saut loin dans le film prend une à deux secondes. La conversion se met en pause quand elle a 90 secondes d'avance et efface ce qui a été vu : quelques minutes de film sur le disque, jamais le film entier.
+- **Carte graphique** : NVIDIA, Intel et AMD sont essayées au lancement. Si la carte refuse un fichier, le processeur prend le relais.
+- **HDR et 4K** : une image HDR convertie est adaptée aux écrans normaux (si ton ffmpeg contient `zscale`). Sans carte graphique, la 4K est ramenée en 1080p.
+- **Sous-titres** : `.srt`, `.vtt`, `.ass` à côté de la vidéo (`Film.mkv`, `Film.fr.srt`), pistes texte intégrées, ou « Chercher en ligne » dans les réglages du lecteur, avec une clé OpenSubtitles.com gratuite.
+- **Sous-titres image** (DVD, Blu-ray) : listés « image, incrustée ». Les choisir oblige à réencoder l'image. Ils ne sont jamais choisis automatiquement.
+- **DVD non convertis** : les `.iso` et les dossiers `VIDEO_TS` s'ouvrent dans le lecteur du PC (VLC conseillé).
 
 ## Comment ça marche
 
 1. **Scan** : HomeReel parcourt tes dossiers et devine titre, année, saison et épisode d'après les noms de fichiers.
 2. **TMDB** : une seule requête par titre pour l'affiche et les informations, puis les images sont enregistrées dans `cache/`. Ensuite tout s'affiche hors ligne.
-3. **Affichage** : le texte en haut à droite indique l'avancement. Le bouton **Actualiser** relance le scan.
+3. **Affichage** : une barre indique l'avancement. Les nouveaux fichiers sont détectés tout seuls ; « Actualiser la bibliothèque » relance le scan à la main.
+4. **Fichier renommé ou déplacé** : reconnu à sa taille et à sa date (ou à son nom), il garde progression, badges et images. En cas de doute entre deux fichiers identiques, HomeReel ne devine pas.
 
 ## Recherche et badges
 
@@ -158,8 +205,8 @@ Sous la barre du haut, des **badges** (en forme de pastilles) regroupent les fil
 
 - **Les sagas TMDB**, ajoutées automatiquement (« Star Wars Collection »…). TMDB sépare parfois un univers en plusieurs sagas, par exemple les films des Minions et ceux de « Moi, moche et méchant ».
 - **Tes badges**, pour réunir ce que TMDB sépare. Deux façons de les créer :
-  1. Tape une recherche (par exemple `star wars`) : une barre propose « Ajouter ces films » à un badge, dont le nom est déjà rempli. Tous les résultats y entrent d'un coup.
-  2. Dans la fiche d'un film, tape un nom dans « Ajouter un badge… ». La croix d'un badge le retire de ce film.
+  1. Tape une recherche (par exemple `star wars`) : une barre propose « Ajouter à ce badge », dont le nom est déjà rempli. Tous les résultats y entrent d'un coup.
+  2. Dans la fiche d'un film, menu « ⋯ », « Ajouter un badge ». La croix d'un badge le retire de ce film.
 
 Un film peut avoir plusieurs badges. Les badges sont partagés entre les profils. Si un badge ne contient plus aucun film, il disparaît.
 
@@ -167,7 +214,7 @@ Si un dossier de ta configuration est introuvable (disque débranché), le scan 
 
 ## Images personnelles
 
-Sur la fiche d'un film ou d'une série, sous l'affiche : **Ajouter / Changer l'affiche**, **Ajouter / Changer l'image de fond**, et **Rétablir les images d'origine**. Dans la liste des épisodes, le bouton 🖼 à droite de chaque épisode change sa vignette (↺ la rétablit). Choisis un fichier image (JPEG, PNG, WebP… 10 Mo au maximum) : HomeReel le redimensionne (affiche 600 px, fond 1280 px, épisode 480 px) et l'enregistre dans le dossier `custom/`.
+Dans la fiche d'un film ou d'une série, le menu « ⋯ » permet de changer l'affiche ou l'image de fond, et de rétablir celles d'origine. Le menu « ⋯ » de chaque épisode fait de même pour sa vignette. Choisis un fichier image (JPEG, PNG, WebP… 10 Mo au maximum) : HomeReel le redimensionne (affiche 600 px, fond 1280 px, épisode 480 px) et l'enregistre dans le dossier `custom/`.
 
 Une image personnelle passe avant celle de TMDB et n'est jamais écrasée par une mise à jour. Pratique pour un titre que TMDB ne connaît pas : une fiche sans affiche affiche enfin ta tuile. Les images sont supprimées avec le titre quand il disparaît de la bibliothèque. **Pense à sauvegarder `custom/`** : il n'est pas dans les sauvegardes de la base.
 
@@ -214,56 +261,68 @@ Formats scannés : `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mp
 | Problème | Solution |
 |---|---|
 | `pip` n'est pas reconnu | Python n'est pas dans le PATH. Réinstalle-le en cochant « Add python.exe to PATH », rouvre PowerShell, utilise `python -m pip` |
-| Windows bloque `HomeReel.bat` | Dans PowerShell, dans le dossier du projet : `Get-ChildItem -Recurse \| Unblock-File`, ou lance `python app.py` |
-| Aucune jaquette | Vérifie la clé TMDB dans `config.json` : le texte en haut à droite indique « manquante » ou « refusée ». Vérifie aussi que `cache/` se remplit |
+| Windows bloque `HomeReel.bat` ou `HomeReel.pyw` | Dans PowerShell, dans le dossier du projet : `Get-ChildItem -Recurse \| Unblock-File`, ou lance `python installer.py` |
+| Aucune jaquette | Vérifie la clé TMDB dans les réglages, bouton « Tester ». Vérifie aussi que `cache/` se remplit |
 | Un film du disque n'apparaît pas | Ouvre « Diagnostic » : erreurs de scan, formats ignorés. Regarde aussi l'onglet Séries (un film peut y être classé par erreur) et clique sur « Actualiser » après un ajout |
-| Un film affiche l'affiche d'un autre | TMDB a pris le mauvais résultat (fréquent avec des titres comme « Episode VII »). Ouvre « Diagnostic », section « même fiche TMDB », puis « Corriger » ou « Ce n'est pas le bon ? » dans la fiche. Le nom du fichier est affiché sous le titre |
-| J'ai perdu mes badges ou ma progression | Arrête HomeReel, puis copie un fichier de `backups/` (le plus récent) à la place de `homereel.db` |
-| Mauvaise jaquette | Ouvre la fiche, clique sur « Ce n'est pas le bon ? » |
-| Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), mets `host` à `0.0.0.0`, crée la règle de pare-feu, vérifie le même Wi-Fi |
+| Un film affiche l'affiche d'un autre | TMDB a pris le mauvais résultat (fréquent avec des titres comme « Episode VII »). Ouvre « Diagnostic », section « même fiche TMDB », puis « Corriger la fiche » dans son menu « ⋯ ». Le nom du fichier est affiché sous le titre |
+| J'ai perdu mes badges ou ma progression | Arrête HomeReel, puis `python app.py restore homereel-AAAAMMJJ.db` avec le fichier le plus récent de `backups/` |
+| Mauvaise jaquette | Ouvre la fiche, menu « ⋯ », « Corriger la fiche » |
+| Le téléphone « tourne dans le vide » | Utilise l'adresse IP du PC (jamais `127.0.0.1`), choisis « Tous les appareils de la maison » dans les réglages, crée la règle de pare-feu, vérifie le même Wi-Fi |
 | Impossible de créer un profil depuis le téléphone | Une fois le premier profil créé, seul le PC qui héberge HomeReel peut en ajouter |
 | Code de profil perdu | Sur le PC : `python app.py reset-pin NomDuProfil` supprime le code de ce profil |
 | La vidéo ne se lit pas | Installe ffmpeg, ou ouvre-la dans un lecteur externe (bouton « Ouvrir dans le lecteur… ») |
 | Pas de son sur le téléphone (volume grisé) | Le film a un son AC3 ou DTS que le navigateur du téléphone ne lit pas : installe ffmpeg sur le PC (conversion automatique en stéréo), ou ouvre-le dans VLC |
 | « Ouvrir dans un lecteur » n'ouvre que le navigateur | Aucune application du téléphone n'accepte les liens vidéo : installe VLC et choisis « VLC », ou utilise « Copier le lien » puis « Flux réseau » dans le lecteur |
 
-**Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. Lance l'application avec Python.
+**Pas d'`.exe` fourni** : Windows (Contrôle intelligent des applications) bloque les programmes non signés, ce qui est le cas de tout `.exe` fait maison. HomeReel passe par Python et Edge, tous deux signés : ils ne sont pas concernés.
 
 ## Limites connues
 
 - Les sagas TMDB ne couvrent pas tout un univers : c'est le rôle des badges personnels
-- Un film converti en direct n'a pas la barre native : la barre de HomeReel couvre toute la durée, mais un clic relance la conversion à cet endroit (1 à 2 secondes)
+- Pendant une conversion, un saut au-delà de la partie déjà prête relance ffmpeg (1 à 2 secondes)
 - Les sous-titres image (DVD, Blu-ray) ne peuvent qu'être incrustés dans la vidéo : conversion plus lourde, pas de réglage de taille ni de couleur
 - La reconnaissance automatique de l'intro n'existe pas : elle vient d'un chapitre du fichier ou de ce que tu enregistres
 - Une conversion ffmpeg sollicite le processeur ; le son surround dépend de l'appareil (un téléphone le mixe en stéréo)
 
 ## Fichiers personnels (non versionnés)
 
-`config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression), `custom/` (tes images personnelles), `backups/` et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB.
+`config.json` (clé API, chemins), `secret.key` (clé des sessions), `homereel.db` (bibliothèque, profils, progression), `custom/` (tes images personnelles), `subs/` (sous-titres téléchargés), `backups/` et `cache/` sont ignorés par Git. Ne publie jamais ta clé TMDB.
 
 ## Sauvegardes
 
 La sauvegarde ne contient que la base de données. Tes **images personnelles** sont dans le dossier `custom/` : copie-le à part de temps en temps.
 
-Une fois par jour, HomeReel copie `homereel.db` (bibliothèque, badges, profils, progression, corrections de jaquettes) dans `backups/` et garde les 5 dernières (`backups_keep`). Pour restaurer : arrête HomeReel, copie une sauvegarde à la place de `homereel.db`, relance.
+Une fois par jour, HomeReel copie `homereel.db` (bibliothèque, badges, profils, progression, corrections de jaquettes) dans `backups/` et garde les 5 dernières (`backups_keep`). Pour restaurer, arrête HomeReel puis lance `python app.py restore homereel-AAAAMMJJ.db`. Ne copie pas le fichier à la main : la base a des fichiers compagnons (`-wal`, `-shm`) qu'il faut retirer en même temps.
 
 ## Développement
 
 | Fichier | Rôle |
 |---|---|
-| `app.py` | Point d'entrée (`python app.py`) |
+| `HomeReel.pyw` | Application de bureau |
+| `app.py` | Lancement en console (`python app.py`) |
+| `installer.py` | Bibliothèques et raccourcis Windows |
+| `homereel/desktop.py` | Fenêtre, instance unique, démarrage avec Windows |
+| `homereel/tray.py` | Icône près de l'horloge |
+| `homereel/server.py` | Mise en route commune |
 | `homereel/core.py` | Configuration, base de données, objets partagés |
 | `homereel/scan.py` | Scan des dossiers, classement film / série, diagnostic |
 | `homereel/tmdbapi.py` | Fiches, jaquettes et épisodes TMDB |
 | `homereel/profiles.py` | Profils, codes, sessions, liens temporaires |
 | `homereel/library.py` | Bibliothèque, affiches, badges, progression |
-| `homereel/media.py` | Pistes, sous-titres, conversion |
+| `homereel/media.py` | Pistes, sous-titres, aperçus |
+| `homereel/hls.py` | Conversion à la volée (HLS), carte graphique, HDR |
+| `homereel/subs.py` | Recherche de sous-titres en ligne |
+| `homereel/moves.py` | Fichiers renommés ou déplacés |
+| `homereel/settings.py` | Page Réglages |
+| `homereel/watcher.py` | Surveillance des dossiers |
 | `homereel/art.py` | Images personnelles et service des images |
 | `homereel/videos.py` | Bibliothèque Vidéos : scan, catégories, miniatures |
 | `homereel/backup.py` | Sauvegarde quotidienne |
 | `static/index.html` | Interface : structure de la page |
-| `static/style.css` | Interface : styles et trois thèmes |
-| `static/app.js` | Interface : logique (bibliothèque, fiche, lecteur, profils) |
+| `static/style.css` | Interface : styles et quatre thèmes |
+| `static/app.js` | Interface : démarrage, thèmes, connexion |
+| `static/js/` | Interface : bibliothèque, fiche, lecteur, vidéos, réglages, navigation |
+| `static/vendor/` | hls.js (licence Apache 2.0), fourni avec le projet : aucun CDN |
 | `static/theme.js` | Applique le thème avant l'affichage |
 | `tests/` | Tests automatiques |
 
@@ -272,7 +331,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Test de l'interface (Node.js 18 ou plus) : il lance HomeReel avec une petite bibliothèque factice, ouvre la page dans jsdom et vérifie les parcours (profils, recherche, badges, thèmes, fiche, lecteur, diagnostic).
+Test de l'interface (Node.js 20 ou plus) : il lance HomeReel avec une petite bibliothèque factice, ouvre la page dans jsdom et vérifie les parcours (profils, recherche, badges, thèmes, fiche, lecteur, diagnostic).
 
 ```
 cd tests/ui
