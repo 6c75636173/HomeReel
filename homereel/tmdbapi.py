@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import jsonify, request
 
-from .core import CACHE, CFG, app, db, requests, status
+from .core import CACHE, CFG, app, db, discard, requests, status
 
 
 TMDB = "https://api.themoviedb.org/3"
@@ -66,8 +66,7 @@ def drop_bad_images():
             c.execute("UPDATE meta SET poster=NULL WHERE poster=?", (f.name,))
             c.execute("UPDATE meta SET backdrop=NULL WHERE backdrop=?", (f.name,))
             c.execute("DELETE FROM episodes WHERE still=?", (f.name,))
-    for f in bad:
-        f.unlink(missing_ok=True)
+    discard(*bad)
 
 
 CERTS = {"U": 0, "TP": 0, "TOUS PUBLICS": 0, "G": 0, "TV-Y": 0, "TV-G": 0, "TV-Y7": 10, "PG": 10, "TV-PG": 10, "PG-13": 12, "TV-14": 12,

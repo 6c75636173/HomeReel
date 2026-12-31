@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import abort, jsonify, request, send_file
 
-from .core import CACHE, CUSTOM, Lazy, app, db
+from .core import CACHE, CUSTOM, Lazy, app, db, discard
 
 # sans Pillow : pas d'ajout d'images, affiches servies en taille d'origine
 Image, ImageOps = (Lazy("PIL.Image"), Lazy("PIL.ImageOps")) if find_spec("PIL") else (None, None)
@@ -48,8 +48,7 @@ def purge_art():
                             WHERE kind != 'cat' AND key NOT IN (SELECT key FROM meta)""").fetchall()
         for r in rows:
             c.execute("DELETE FROM custom_art WHERE key=? AND kind=? AND season=? AND episode=?", (r["key"], r["kind"], r["season"], r["episode"]))
-    for r in rows:
-        (CUSTOM / r["file"]).unlink(missing_ok=True)
+    discard(*(CUSTOM / r["file"] for r in rows))
 
 
 @app.get("/custom/<name>")
@@ -89,7 +88,7 @@ def art_upload():
         old = c.execute("SELECT file FROM custom_art WHERE key=? AND kind=? AND season=? AND episode=?", (key, kind, season, episode)).fetchone()
         c.execute("INSERT OR REPLACE INTO custom_art VALUES(?,?,?,?,?)", (key, kind, season, episode, name))
     if old:
-        (CUSTOM / old["file"]).unlink(missing_ok=True)
+        discard(CUSTOM / old["file"])
     return jsonify(file="custom/" + name)
 
 
@@ -102,5 +101,5 @@ def art_remove():
         old = c.execute("SELECT file FROM custom_art WHERE key=? AND kind=? AND season=? AND episode=?", (key, kind, season, episode)).fetchone()
         c.execute("DELETE FROM custom_art WHERE key=? AND kind=? AND season=? AND episode=?", (key, kind, season, episode))
     if old:
-        (CUSTOM / old["file"]).unlink(missing_ok=True)
+        discard(CUSTOM / old["file"])
     return jsonify(ok=True)

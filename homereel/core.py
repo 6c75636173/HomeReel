@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from flask import Flask, abort, request, session
@@ -128,6 +129,21 @@ class Connection(sqlite3.Connection):
             return super().__exit__(*exc)
         finally:
             self.close()
+
+
+_BUSY, _BUSY_LOCK = set(), threading.Lock()
+
+
+def discard(*files):
+    """Efface des fichiers. Windows refuse tant qu'un navigateur en lit un : celui-là partira à l'appel suivant, au plus tard au prochain scan."""
+    with _BUSY_LOCK:
+        _BUSY.update(files)
+        for f in list(_BUSY):
+            try:
+                f.unlink(missing_ok=True)
+                _BUSY.remove(f)
+            except PermissionError:
+                pass
 
 
 def db():

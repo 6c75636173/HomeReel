@@ -174,8 +174,8 @@ def resume(order):
             return None
         season, e = order[n]
         v, nxt, pos, dur = e, True, 0, 0
-    else:
-        return None
+    else:   # à peine commencé (moins de 30 secondes) : il reste l'épisode à suivre
+        nxt, pos, dur = True, 0, 0
     return {"item_id": v["item_id"], "season": season, "episode": e["episode"], "name": e["name"], "still": e["still"],
             "pos": pos, "dur": dur, "at": last[0], "next": nxt}
 

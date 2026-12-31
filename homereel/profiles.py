@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from flask import abort, g, jsonify, request, session
 
 from .art import Image, ImageOps, serve_image
-from .core import BASE, CUSTOM, app, db
+from .core import BASE, CUSTOM, app, db, discard
 from .media import LANGS, norm_lang
 
 
@@ -208,7 +208,7 @@ def profile_delete(pid):
         for table, col in (("profiles", "id"), ("watch", "profile_id"), ("dropped", "profile_id")):
             c.execute(f"DELETE FROM {table} WHERE {col}=?", (pid,))
     if r and r["avatar"]:
-        (CUSTOM / r["avatar"]).unlink(missing_ok=True)
+        discard(CUSTOM / r["avatar"])
     if p["id"] == pid:
         session.clear()
     return jsonify(ok=True)
@@ -261,7 +261,7 @@ def avatar_set():
     with db() as c:
         c.execute("UPDATE profiles SET avatar=? WHERE id=?", (name, session["pid"]))
     if old:
-        (CUSTOM / old).unlink(missing_ok=True)
+        discard(CUSTOM / old)
     return jsonify(avatar=name)
 
 

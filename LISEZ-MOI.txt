@@ -1,0 +1,19 @@
+HOMEREEL
+
+1. Extrais tout le dossier : HomeReel.exe a besoin de libmpv-2.dll à côté de lui.
+   Tu as déjà HomeReel ? Mets les fichiers dans ton dossier actuel, à côté de
+   config.json et homereel.db, après en avoir fait une copie.
+2. Lance HomeReel.exe et crée ton profil.
+3. Choisis les dossiers de tes films et séries.
+4. Pour les affiches, crée une clé gratuite sur themoviedb.org
+   (Paramètres, puis API) et colle-la dans les réglages.
+
+Mettre à jour
+Ferme HomeReel, puis remplace HomeReel.exe et libmpv-2.dll.
+
+En cas de souci
+Le fichier homereel-natif.log, à côté de HomeReel.exe, dit ce qui s'est passé.
+Aide et questions : https://github.com/6c75636173/HomeReel
+
+Licences : LICENSE.txt pour HomeReel, dossier « licences » pour les composants.
+Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.

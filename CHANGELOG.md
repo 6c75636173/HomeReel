@@ -1,4 +1,26 @@
-# Changelog
+# Nouveautés
+
+## 4.0.1
+
+### Ajouts
+
+- Le **code source du programme Windows** est dans le dépôt, avec tout ce qu'il faut pour le compiler
+- Les **licences** de mpv, FFmpeg, SQLite, JSON for Modern C++, stb et hls.js sont fournies avec le programme
+- Nouvelle présentation du projet en français et en anglais, et guide séparé pour la version Python
+
+### Corrections
+
+- Les sous-titres remontent quand les commandes du lecteur s'affichent, au lieu de passer dessous
+- Le bouton Retour ne recouvre plus la première saison quand on fait défiler une fiche
+- Version Python, sous Windows : retirer une affiche pendant qu'un appareil la chargeait donnait une erreur et laissait le fichier sur le disque
+
+### Changements
+
+- `HomeReel.exe` et `libmpv-2.dll` ne sont plus dans le code : ils se téléchargent avec chaque version, dans `HomeReel.zip`
+
+## 4.0.0
+- **HomeReel natif** (`native/`) : un vrai programme Windows en C++, sans navigateur ni Python. Interface Direct2D, lecture par mpv, même base que la version Python. Bibliothèque, séries, recherche, filtres, badges, correction de fiche, profils avec code, quatre thèmes, tout au clavier
+- Correction : quitter un épisode dans ses 30 premières secondes ne fait plus disparaître la série de « Reprendre »
 
 ## 3.2.0
 - **Application de bureau Windows** : fenêtre propre, icône près de l'horloge, une seule instance, démarrage avec Windows au choix ; installation et raccourcis avec `python installer.py`

@@ -1,0 +1,9 @@
+* text=auto
+*.bat text eol=crlf
+*.sh text eol=lf
+*.ico binary
+*.png binary
+*.gif binary
+*.jpg binary
+native/vendor/** linguist-vendored
+static/vendor/** linguist-vendored

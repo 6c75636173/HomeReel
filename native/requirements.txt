@@ -1,0 +1,2 @@
+# Compilateur C++ (zig cc), le même sur Windows, Linux et macOS
+ziglang==0.17.1

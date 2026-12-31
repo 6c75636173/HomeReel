@@ -508,9 +508,30 @@ def test_custom_poster_replaces_and_survives_tmdb(hr, monkeypatch):
     _fake_tmdb(hr, monkeypatch)
     hr.apply_tmdb(m["key"], "movie", 1)                                  # une mise à jour TMDB ne l'écrase pas
     assert movie(c, "Rogue One")["poster"] == f
-    c.post("/api/art/remove", json={"kind": "poster", "key": m["key"]})
+    served.close()                                                       # comme un navigateur qui a fini de charger l'image
+    assert c.post("/api/art/remove", json={"kind": "poster", "key": m["key"]}).status_code == 200
     assert movie(c, "Rogue One")["mine"]["poster"] is False
     assert not (hr.CUSTOM / f.split("/")[1]).exists()
+
+
+def test_image_still_being_read_is_removed_later(hr, monkeypatch):
+    """Windows refuse d'effacer un fichier qu'un navigateur est en train de lire : la demande aboutit, le fichier part au scan suivant."""
+    c = login(hr)
+    m = movie(c, "Inception")
+    f = hr.CUSTOM / upload(c, kind="poster", key=m["key"]).get_json()["file"].split("/")[1]
+    real = Path.unlink
+
+    def busy(self, missing_ok=False):
+        if self == f:
+            raise PermissionError(13, "utilisé par un autre processus")
+        return real(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", busy)
+    assert c.post("/api/art/remove", json={"kind": "poster", "key": m["key"]}).status_code == 200
+    assert f.exists() and movie(c, "Inception")["mine"]["poster"] is False
+    monkeypatch.setattr(Path, "unlink", real)
+    hr.purge_art()
+    assert not f.exists()
 
 
 def test_new_upload_replaces_the_previous_file(hr):
@@ -875,6 +896,8 @@ def test_next_episode_shows_up_in_resume(hr):
     lib = lib_of(c)
     assert lib["cont"][0]["item_id"] == e2["item_id"] and lib["cont"][0]["next"] is True
     assert (lib["shows"][0]["total"], lib["shows"][0]["left"]) == (2, 1)
+    c.post(f"/api/progress/{e2['item_id']}", json={"pos": 8, "dur": 1000})      # à peine commencé : il reste proposé
+    assert lib_of(c)["cont"][0]["item_id"] == e2["item_id"] and lib_of(c)["cont"][0]["next"] is True
     c.post("/api/drop", json={"key": lib["shows"][0]["key"]})
     assert lib_of(c)["cont"] == []
     c.post("/api/seen-many", json={"ids": [e1["item_id"], e2["item_id"]], "seen": 1})

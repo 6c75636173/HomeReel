@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import abort, jsonify, request, send_file
 
-from .core import CFG, CUSTOM, VTHUMBS, app, db, path_of, under
+from .core import CFG, CUSTOM, VTHUMBS, app, db, discard, path_of, under
 from .media import probe
 from .moves import find_moves, stat_of
 
@@ -130,8 +130,7 @@ def cat_delete():
         c.execute("DELETE FROM video_cats WHERE name=?", (name,))
         c.execute("DELETE FROM video_cat WHERE category=?", (name,))
         c.execute("DELETE FROM custom_art WHERE kind='cat' AND key=?", (name,))
-    for f in files:
-        (CUSTOM / f).unlink(missing_ok=True)
+    discard(*(CUSTOM / f for f in files))
     return jsonify(ok=True)
 
 

@@ -1,0 +1,24 @@
+name: Bug
+description: Quelque chose ne marche pas / Something is broken
+labels: [bug]
+body:
+  - type: dropdown
+    id: version
+    attributes:
+      label: Version utilisée / Version used
+      options:
+        - HomeReel.exe
+        - Version Python / Python version
+    validations: { required: true }
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Que se passe-t-il ? / What happens?
+      description: Ce que tu as fait, ce que tu attendais, ce qui est arrivé. Une capture aide beaucoup. / What you did, what you expected, what happened. A screenshot helps a lot.
+    validations: { required: true }
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal / Log
+      description: Le contenu de homereel-natif.log (ou homereel.log pour la version Python). Relis-le avant, il peut contenir des noms de fichiers. N'envoie jamais config.json, il contient ta clé TMDB. / Read the log first, it may contain file names. Never send config.json, it contains your TMDB key.
+      render: text

@@ -1,17 +1,19 @@
 name: tests
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Test de l'interface
@@ -19,12 +21,56 @@ jobs:
         run: |
           npm ci
           npm test
+
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -r native/requirements.txt
       - run: python -m pytest -q
+      - name: Programme Windows
+        shell: bash
+        run: |
+          python native/build.py tests
+          native/dist/tests.exe
+          python native/build.py
+
+  # Sur main, si tous les tests passent : prépare HomeReel.zip.
+  # Quand le numéro en haut de CHANGELOG.md n'a pas encore été publié, la version sort toute seule.
+  publier:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: publier
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y p7zip-full
+      - run: pip install -r native/requirements.txt
+      - run: python native/build.py paquet
+      - run: cd native/dist && sha256sum HomeReel.zip HomeReel.exe libmpv-2.dll | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HomeReel
+          path: native/dist/HomeReel.zip
+          compression-level: 0
+      - name: Publier la version si elle est nouvelle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' CHANGELOG.md | head -1)
+          grep -q "\"$v\"" homereel/__init__.py || { echo "::error::CHANGELOG.md annonce $v, mais homereel/__init__.py a un autre numéro"; exit 1; }
+          grep -q "\"FileVersion\", \"$v\"" native/src/app.rc || { echo "::error::CHANGELOG.md annonce $v, mais native/src/app.rc a un autre numéro"; exit 1; }
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v est déjà publiée"; exit 0; fi
+          {
+            echo "**Pour installer** : télécharge \`HomeReel.zip\` ci-dessous, extrais tout le dossier, puis lance \`HomeReel.exe\`."
+            awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2
+          } > notes.md
+          gh release create "v$v" native/dist/HomeReel.zip native/dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "HomeReel $v" --notes-file notes.md

@@ -1,307 +1,186 @@
+<div align="center">
+
+<img src="docs/icone.png" width="96" alt="">
+
 # HomeReel
 
-A **local** Plex / Jellyfin-style media library for browsing your movies and TV shows (ripped DVDs) as a grid of posters, without ever hunting for a file name.
+**Your movies and shows, on your PC, in a beautiful library.**
+Free, open source, no account, no subscription. You pick your folders, HomeReel takes care of the posters.
 
-Current version: **3.2.0** (see [`CHANGELOG.md`](CHANGELOG.md)) · [Version française](README.md)
+[![Download](https://img.shields.io/badge/Download-HomeReel-E5484D?style=for-the-badge)](https://github.com/6c75636173/HomeReel/releases/latest)
 
-## Preview
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20and%2011%20(64--bit)-3D86FF)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-8B5CF6)
+![MIT licence](https://img.shields.io/badge/licence-MIT-22A35A)
+![Status: beta](https://img.shields.io/badge/status-beta-F97316)
+[![Tests](https://github.com/6c75636173/HomeReel/actions/workflows/tests.yml/badge.svg)](https://github.com/6c75636173/HomeReel/actions/workflows/tests.yml)
 
-Screenshots taken with a demo library (generated posters, no real movies).
+[Features](#features) · [Installation](#installation) · [Naming files](#naming-your-files) · [Privacy](#privacy) · [Questions](#questions) · [What's new (French)](CHANGELOG.md) · [Français](README.md)
 
-**Cinema Night**
-<p align="center"><img src="docs/screenshots/theme-cinema.png" width="95%" alt="Cinema Night theme"></p>
+<img src="docs/accueil.png" alt="HomeReel's home screen: a movie to resume, titles in progress and recent additions">
 
-**Screening Room**
-<p align="center"><img src="docs/screenshots/theme-salle.png" width="95%" alt="Screening Room theme"></p>
+</div>
 
-**Frosted Glass**
-<p align="center"><img src="docs/screenshots/theme-verre.png" width="95%" alt="Frosted Glass theme"></p>
-
-<p align="center">
-  <img src="docs/screenshots/serie.png" width="62%" alt="Show page">
-  <img src="docs/screenshots/mobile.png" width="22%" alt="Mobile version">
-</p>
-<p align="center">
-  <img src="docs/screenshots/fiche.png" width="62%" alt="Movie page">
-  <img src="docs/screenshots/lecteur.png" width="34%" alt="Player">
-</p>
-<p align="center">
-  <img src="docs/screenshots/videos.png" width="48%" alt="Videos library: category tiles">
-  <img src="docs/screenshots/videos-categorie.png" width="48%" alt="A video category">
-</p>
-<p align="center"><img src="docs/screenshots/profils.png" width="45%" alt="Who is watching? screen"></p>
+> [!IMPORTANT]
+> The Windows app is in **beta**, and its interface is **in French only** for now. If you already use HomeReel, copy your folder before switching to this version.
 
 ## Features
 
-- Automatic scan of your video folders; title, year, season and episode are guessed from file names
-- Posters, summaries, genres, ratings and backdrops fetched from [TMDB](https://www.themoviedb.org) and kept locally (works offline afterwards)
-- Posters loaded as you scroll, in a light version: the page opens fast, even on a phone
-- Detail page: runtime, director, cast, similar titles already in your library, episode names, summaries and thumbnails
-- One click on an actor shows all their titles in your library
-- One-click fix for a wrong poster
-- Resume playback, home rows (resume, up next, recently added, tonight, collections, genres), next episode with a countdown
-- **Settings page**, new files added automatically, renamed files keep their progress
-- Roles: administrator, user or **child** (only titles suitable for their age)
-- **TV mode**: everything works with a remote or the arrow keys
-- Four themes (profile menu): Cinema Night, Screening Room, Frosted Glass, Broad Daylight
-- Daily backup of the database (badges, profiles, progress)
-- Profiles ("Who is watching?") with an optional code; progress is per profile
-- Preferred audio language per profile: the player picks the right track (or subtitles) and a "VF" badge flags movies that have it
-- Full-window player: audio language, quality, speed, seek previews, skip intro, external (`.srt`, `.vtt`, `.ass`), embedded or online subtitles
-- On-the-fly conversion on the graphics card when possible, HDR adapted to normal screens
-- Smooth even with thousands of movies: posters are added in batches as you scroll
-- **Personal images**: add your own poster, backdrop or episode image when there is none (or when you prefer yours)
-- **"Videos" library** for your short clips (YouTube-style), sorted into category tiles: Garry's Mod, Minecraft…
-- Search that ignores accents and punctuation and looks in the title, original title, file name, TMDB collection and badges
-- **Badges** to group a whole universe (Star Wars, Despicable Me…), by hand or in one click from a search
-- "Diagnostic" page: scan errors, unrecognised titles, duplicates, ignored formats, with movie / show correction
-- Playback in the browser (ffmpeg conversion if needed) or in your usual player (VLC…), including from a phone
-- No account, no external server: only TMDB requests leave your PC
+### Watch
 
-## Transparency: made with AI
+<div align="center"><img src="docs/lecture.gif" alt="One click on Resume starts the movie at 47 minutes, with its subtitles"></div>
 
-This project was built with the help of an AI (Claude, by Anthropic). The generated code was then **read, tested and checked in full** by the author, who takes responsibility for its content and behaviour.
+- **Resume where you stopped**, with the next episode offered at the end.
+- **The right language by itself**: your preferred audio track, or else subtitles in that language.
+- **All common formats** with nothing else to install: the [mpv](https://mpv.io) engine is included.
+- **Skip the intro**: mark its start and end once, and the button shows up in every episode.
 
-## Installation (Windows)
+### Find
 
-1. Install [Python](https://www.python.org/downloads/) 3.10 or newer, ticking **"Add python.exe to PATH"**.
-2. In the project folder, open PowerShell and run:
-   ```
-   python installer.py
-   ```
-   HomeReel opens in its own window, with shortcuts on the desktop and in the Start menu. Create your profile: the first one is the administrator.
-3. On the **Settings** page ("Réglages", in the avatar menu), add your movie and show folders. Avoid a whole drive: the scan would be slow.
-4. For posters and summaries, get a free **API key** on [themoviedb.org](https://www.themoviedb.org) (Settings, then API) and paste it there.
-5. For formats your browser cannot play, install [ffmpeg](https://ffmpeg.org): `winget install ffmpeg`.
-
-**Updating**: replace the project files but keep `config.json`, `homereel.db`, `secret.key`, `custom/`, `cache/` and `backups/`, then run `python installer.py`. Your first profile becomes the administrator, the others become users.
-
-## Desktop application
-
-The window uses Edge, already part of Windows, without tabs or address bar. Closing it quits HomeReel, unless other devices at home have access: the server then stays next to the clock. Settings: start with Windows (off by default), what closing does, current memory use. Shortcuts: **Ctrl+F** search, **Ctrl+1 / 2 / 3** tabs, **Ctrl+,** settings, arrow keys between posters, right-click for quick actions. While a movie plays, or 30 seconds after the window is minimised, posters leave memory.
-
-To uninstall: `python installer.py --retirer`. In a console or on another system, `python app.py` works in the browser as before.
-
-## `config.json` options
-
-Everything is available on the **Settings** page, on the PC hosting HomeReel, with an administrator profile. The file can still be edited by hand while HomeReel is stopped:
-
-| Option | Purpose |
+| A movie | A show |
 |---|---|
-| `tmdb_api_key` | TMDB API key (v3 key or v4 token) |
-| `folders` | Folders to scan (movies and shows) |
-| `video_folders` | Folders of the Videos library (short clips). The first subfolder becomes the category |
-| `port` | Application port (5000 by default) |
-| `open_browser` | Open the browser at launch (console only) |
-| `on_close` | Window closed: `auto` (keep running if the home has access), `quit` or `tray` |
-| `vlc_path` | Path to VLC for "Open in the PC player" (default player otherwise) |
-| `host` | `127.0.0.1`: this PC only. `0.0.0.0`: the whole local network |
-| `backups_keep` | Number of database backups to keep (5 by default) |
-| `watch_folders` | Adds new files by itself, 30 seconds after they finish copying |
-| `encoder` | Conversion with `auto`, `cpu`, `nvenc`, `qsv`, `amf` or `videotoolbox` |
-| `max_transcodes` | Simultaneous video conversions (2 by default) |
-| `opensubtitles_key` | OpenSubtitles.com API key, to search subtitles (optional) |
+| ![Movie page: summary, rating, runtime, cast](docs/fiche.png) | ![Show page: seasons and episodes](docs/serie.png) |
+| **The whole library** | **The player** |
+| ![Poster grid with the progress of each title](docs/films.png) | ![Player controls and subtitle choice](docs/lecteur.png) |
 
-## Access from a phone or TV
+- **Posters, summaries, ratings and cast** come from [TMDB](https://www.themoviedb.org), then stay on your PC.
+- **A forgiving search**: accents, punctuation, original title, collection or actor.
+- **Badges** to gather a whole universe, on top of the collections found automatically.
+- **Wrong page?** Search for the right title and pick it from the list.
+- **A renamed or moved file** keeps its progress.
 
-1. In `config.json`, set `"host": "0.0.0.0"` and restart HomeReel. The console should print `Running on all addresses (0.0.0.0)`.
-2. Find the PC address with `ipconfig`: use the **IPv4 address of the Wi-Fi or Ethernet adapter that is actually connected** (for example `192.168.1.49`). Ignore virtual adapters (VirtualBox, VPN…).
-3. Allow the port in the firewall, from an **administrator** PowerShell:
-   ```
-   New-NetFirewallRule -DisplayName "HomeReel" -Direction Inbound -Protocol TCP -LocalPort 5000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
-   ```
-   The rule only applies to **Private** networks and to devices on the same network.
-4. On the phone, on the **same Wi-Fi** (not mobile data, no VPN, not a guest network), open `http://192.168.1.49:5000` with your PC address and pick your profile.
+### Share the PC
 
-Notes:
-- `127.0.0.1` always means the device you type it on: on a phone it never reaches the PC.
-- The PC address can change when the router restarts: run `ipconfig` again if the phone stops finding it.
-- Without a code, anyone on your network can open a profile: set a code on profiles if guests use your Wi-Fi. The connection is plain HTTP, so a code is not real protection.
-- On a PC, "Open in the PC player" launches your usual player. On a phone, "Open in a player" offers VLC, MX Player, the Android app picker, or copying the link (to paste into "Network stream"), using a temporary 6-hour link. That mode plays every format, audio track and subtitle, but progress is not saved.
-- **Never expose HomeReel to the internet** (no port forwarding on your router).
+<div align="center"><img src="docs/profils.png" width="720" alt="The Who is watching? screen with four profiles"></div>
 
-## Playback
+- **One profile per person**, with their own progress, language and optional code.
+- **A child profile** only sees titles suitable for their age. The age is set in the [Python version](docs/python-version.en.md#profiles).
 
-- **Direct play**: the browser gets the file as is when it can play it. HomeReel asks it about the codec (HEVC, AV1, AC3…) instead of converting to be safe.
-- **Conversion**: otherwise ffmpeg converts on the fly. When only the sound is a problem (DTS), the picture is kept as is. The conversion pauses when it is 90 seconds ahead and deletes what has been watched: a few minutes of video on disk, never the whole movie.
-- **Graphics card**: NVIDIA, Intel and AMD are tried at launch, with the processor as a fallback.
-- **HDR and 4K**: converted HDR is tone-mapped (if your ffmpeg has `zscale`). Without a graphics card, 4K is reduced to 1080p.
-- **Subtitles**: `.srt`, `.vtt`, `.ass` next to the video, embedded text tracks, or an online search with a free OpenSubtitles.com key.
-- **Image subtitles** (DVD, Blu-ray) are burned into the picture, which needs re-encoding. They are never picked automatically.
-- **Unconverted DVDs**: `.iso` files and `VIDEO_TS` folders open in the PC player (VLC recommended).
+### Make it yours
 
-## Interface and themes
+<div align="center"><img src="docs/themes.gif" alt="The four themes: Cinema Night, Screening Room, Midnight Blue, Broad Daylight"></div>
 
-The home page offers to **resume** your last title or play the next episode, followed by rows (from 13 titles): recently added, tonight, collections, genres. Posters show progress, a tick when watched, and the number of episodes left. The browser's **Back** button closes the player, then the page. On a phone, the tabs move to the bottom.
+Four themes: **Cinema Night**, **Screening Room**, **Midnight Blue** and **Broad Daylight**.
 
-| Theme | Mood |
-|---|---|
-| **Cinema Night** | Near-black background, a single red accent, bold sans-serif titles |
-| **Screening Room** | Plum, cream and gold, serif titles, ticket-shaped badges |
-| **Frosted Glass** | Graphite, translucent blurred panels; a movie page takes the colour of its poster |
-| **Broad Daylight** | Light theme with a teal accent |
+<sub>Screenshots taken in a test environment, with made-up movies and posters. The window frame is recreated, and the loading time is cut from the playback animation.</sub>
 
-All styling lives in `static/style.css`, driven by variables: adding a theme means adding a `[data-theme="..."]` block and one line in the `THEMES` list of `static/app.js`.
+## Installation
 
-## Player controls
+**You need** 64-bit Windows 10 or 11.
 
-**Space** or **K** play / pause, **← →** 10 seconds (presses add up), **↑ ↓** volume, **M** mute, **[ ]** speed, **F** fullscreen, **N** next episode, **Esc** back. By touch: tap to show the controls, double-tap left or right to jump.
+1. Download `HomeReel.zip` from the [latest release](https://github.com/6c75636173/HomeReel/releases/latest).
+2. Extract the **whole** folder: `HomeReel.exe` needs `libmpv-2.dll` next to it.
+3. Run `HomeReel.exe`, create your profile, then choose your folders.
+4. For posters, get a free key on [themoviedb.org](https://www.themoviedb.org) (Settings, then API) and paste it in the settings ("Réglages").
 
-**Skip intro**: in the player settings of an episode, "Début ici" then "Fin ici" record the show's intro. A chapter named "intro", "opening" or "générique" is used automatically.
+The app is not signed, so Windows may show a warning or block it. Do not turn off your protection: [build HomeReel yourself](#building) or use the [Python version](docs/python-version.en.md).
 
-## Profiles
+**Already using HomeReel?** Put the files in your current folder, next to `config.json` and `homereel.db`. Your library, profiles and progress are picked up.
 
-The first profile is the **administrator**. After that, profiles can only be created from the PC hosting HomeReel. Each has its own progress, audio language, photo or colour, and an optional code (forgotten code: `python app.py reset-pin ProfileName` on the PC).
+### Shortcuts
 
-| Role | Can do |
-|---|---|
-| **Administrator** | Everything: pages, images, badges, categories, diagnostic, roles. Settings also require being on the PC |
-| **User** | Watch, mark as watched, record an intro, search subtitles |
-| **Child** | See only titles allowed for their age; the server refuses the others |
+| Library | | Player | |
+|---|---|---|---|
+| **Arrows**, **Enter** | Move, open | **Space** | Play, pause |
+| **Esc** | Back | **← →** | 10 s back or forward (**Ctrl**: 60 s) |
+| **Ctrl + F** or **/** | Search | **↑ ↓**, **M** | Volume, mute |
+| **Ctrl + 1**, **Ctrl + 2** | Movies, shows | **A**, **S** | Language, subtitles |
+| **F5** | Refresh folders | **N** | Next episode |
+| **Right-click** | Quick actions | **[ ]** | Speed |
+| **F11** | Full screen | **F** | Full screen |
 
-Ages come from TMDB (French rating, otherwise American). **A title of unknown age is hidden from children**; an administrator can set it from the "⋯" menu of its page. Give adult profiles a code, or a child can open them.
+## Two versions, one library
 
-## Search and badges
+`HomeReel.exe` is the one to use on the PC. The older, more complete **Python version** also serves your phone and TV. Both share the same database, so you can switch between them.
 
-Search ignores accents and punctuation and looks in the French title, the **original title**, the **file name**, the **TMDB collection** and the badges. Words can be in any order.
+<div align="center"><img src="docs/telephone.png" width="440" alt="HomeReel open on a phone, with the Python version"></div>
 
-Under the top bar, **badges** (pills) group movies of the same universe. Click one to filter, click again to clear. There are two kinds:
+| | `HomeReel.exe` | Python version |
+|---|:---:|:---:|
+| Movies, shows, search, badges, profiles | ✅ | ✅ |
+| Nothing else to install | ✅ | Python, plus ffmpeg for some formats |
+| Phones and TVs in the house | | ✅ |
+| Personal clips, sorted by category | | ✅ |
+| Changing a poster, setting roles and ages | | ✅ |
+| Online subtitles, diagnostic page | | ✅ |
 
-- **TMDB collections**, added automatically. TMDB sometimes splits one universe into several collections (for example the Minions movies and the Despicable Me movies).
-- **Your own badges**, to join what TMDB separates. Type a search (for example `star wars`): a bar offers "Add these movies" to a badge whose name is pre-filled. Or use the "⋯" menu of a movie page. The cross on a badge removes it from that movie.
+**[Install the Python version →](docs/python-version.en.md)**
 
-A movie can have several badges. Badges are shared between profiles; an empty badge disappears.
-
-If a configured folder is missing (unplugged drive), the scan deletes nothing: library, badges and progress are kept and the Diagnostic flags the folder.
-
-## Personal images
-
-The "⋯" menu of a movie, show or episode changes its images or restores the original ones. Pick an image file (JPEG, PNG, WebP… 10 MB maximum): HomeReel resizes it (poster 600 px, backdrop 1280 px, episode 480 px) and saves it in the `custom/` folder.
-
-A personal image takes priority over TMDB's and is never overwritten by an update. Handy for a title TMDB does not know: a page without a poster finally shows your tile. Images are deleted with the title when it leaves the library. **Remember to back up `custom/`**: it is not part of the database backups.
-
-## Videos library
-
-A third tab, **Videos**, for short clips that have nothing to do with TMDB: gameplay captures, downloaded YouTube videos, edits…
-
-1. In `config.json`, add `"video_folders": ["D:/Videos"]` (a list of folders).
-2. Sort the clips: **each subfolder becomes a category**, for example `D:/Videos/Garry's Mod/…` and `D:/Videos/Minecraft/…`. Files at the root go to "No category".
-3. Run "Refresh library" (avatar menu).
-
-The tab first shows **category tiles** with the number of videos. Click one to open it. You can also:
-
-- create a category with **+ New category**, rename or delete it (only categories created here can be renamed or deleted; folder-based ones follow the folder);
-- change a **category image** (otherwise it uses the thumbnail of its first video);
-- file a video into a category from its page ("Category" list), which takes priority over its folder, and change its **thumbnail** (by default a frame of the clip taken by ffmpeg, kept in `cache/vthumbs/`);
-- search across all videos with the search bar.
-
-Videos use the same player as movies (audio, speed, fullscreen, external player on a phone). They are never looked up on TMDB, do not appear in "Resume", and have no badges or diagnostic.
-
-## Diagnostic
-
-The **Diagnostic** button shows what the last scan found: files that caused problems, ignored formats (`.vob`, `.rmvb`, `.asf`), movies split over several files (grouped as "versions"), different files showing the same TMDB page (often a wrong match) and titles not recognised on TMDB. For the latter, "It's a movie" or "It's a show" fixes the classification, and "Page" opens the page so you can pick the right poster.
-
-## Backups
-
-The backup only contains the database. Your **personal images** live in the `custom/` folder: copy it separately from time to time.
-
-Once a day HomeReel copies `homereel.db` (library, badges, profiles, progress, poster corrections) into `backups/` and keeps the latest 5 (`backups_keep`). To restore: stop HomeReel, run `python app.py restore homereel-YYYYMMDD.db`. Do not copy the file by hand: the database has companion files (`-wal`, `-shm`) that must go at the same time.
-
-## Suggested layout
+## Naming your files
 
 ```
-Movies/
+Films/
   Gladiator (2000).mkv
+  Gladiator (2000).fr.srt
 Series/
   Breaking Bad/
-    Season 01/
+    Saison 01/
       S01E01.mkv
 ```
 
-The cleaner the names, the more reliable the recognition. A file is classed as a **show** if it carries a season number (`S01E02`, a `Season 01` folder) or if its path contains "Series", "Season" or "Episode"; otherwise it is a movie. A show is identified by its **title**: years in folder names (`1998`, `1999-2000`) no longer split it into several entries. Put the season number in file names (`S02E05`) or folder names (`Season 02`).
+A clean name gets the right page: title and year for a movie, season and episode for a show.
 
-Scanned formats: `.mkv`, `.mp4`, `.avi`, `.m4v`, `.mov`, `.webm`, `.wmv`, `.mpg`, `.mpeg`, `.ts` and `.mts` (above 50 MB), `.m2ts`, `.flv`, `.divx`, `.ogv`, `.3gp`, `.iso` and `VIDEO_TS` folders.
+## Privacy
 
-## Troubleshooting
+- **No HomeReel account, no statistics.** Your videos never leave your PC.
+- **A single connection**: TMDB, with your key, for pages and images. Once saved, they show up offline. The Python version also asks OpenSubtitles, only if you add a key.
+- **Your video files are never moved, renamed or deleted.**
+- **Everything stays in HomeReel's folder**: the database, the images and one backup per day.
 
-| Problem | Fix |
-|---|---|
-| `pip` is not recognised | Python is not on the PATH. Reinstall it ticking "Add python.exe to PATH", reopen PowerShell, use `python -m pip` |
-| Windows blocks `HomeReel.bat` | In PowerShell, in the project folder: `Get-ChildItem -Recurse \| Unblock-File`, or run `python app.py` |
-| No posters | Check the TMDB key in `config.json`: the text at the top right says "missing" or "refused". Also check that `cache/` fills up |
-| A disk movie does not show up | Open "Diagnostic": scan errors, ignored formats. Also look in the Shows tab (a movie can be misclassified) and click "Refresh" after adding files |
-| A movie shows another movie's poster | TMDB picked the wrong result (common with titles like "Episode VII"). Open "Diagnostic", "same TMDB page" section, then "Fix" or "This isn't the right one?" on the page. The file name is shown under the title |
-| I lost my badges or progress | Stop HomeReel, copy the latest file from `backups/` over `homereel.db` |
-| Wrong poster | Open the page, click "This isn't the right one?" |
-| The phone "spins forever" | Use the PC IP address (never `127.0.0.1`), set `host` to `0.0.0.0`, create the firewall rule, check you are on the same Wi-Fi |
-| Cannot create a profile from the phone | Once the first profile exists, only the PC hosting HomeReel can add more |
-| Forgotten profile code | On the PC: `python app.py reset-pin ProfileName` removes the code |
-| No sound on the phone (greyed volume) | The movie has AC3 or DTS audio the phone browser cannot play: install ffmpeg on the PC (automatic stereo conversion), or open it in VLC |
-| The video does not play | Install ffmpeg, or open it in an external player ("Open in a player" button) |
-| "Open in a player" only opens the browser | No phone app accepts video links: install VLC and pick "VLC", or use "Copy link" then "Network stream" in the player |
+> [!WARNING]
+> `config.json` contains your TMDB key. Do not share it or push it to GitHub.
 
-**No `.exe` provided**: Windows (Smart App Control) blocks unsigned programs, which is the case of any home-made `.exe`. Run the app with Python.
+## Memory
+
+HomeReel is native C++ with no web engine. The screen is only redrawn when something moves, images in memory are capped at 72 MB, and the player is only loaded with the first movie. The memory used on your PC is shown at the bottom of the settings.
 
 ## Known limits
 
-- TMDB collections do not cover a whole universe: that is what personal badges are for
-- A movie converted on the fly has no native bar: HomeReel's bar covers the whole duration, but a click restarts the conversion at that point (1 to 2 seconds)
-- Image subtitles (DVD, Blu-ray) can only be burned into the video: heavier conversion, no size or colour settings
-- There is no automatic intro detection: it comes from a file chapter or from what you record
-- A ffmpeg conversion uses the processor; surround sound depends on the device (a phone downmixes it to stereo)
-- A profile code is not real protection: the connection stays plain HTTP on the local network
+- The interface is in French only.
+- The app has mostly been tested in an environment that imitates Windows. Feedback from real PCs is precious.
+- Once during testing, a video stayed black on start. Go back and play it again, then [report it](https://github.com/6c75636173/HomeReel/issues/new/choose).
+- TMDB sometimes splits one universe into several collections: that is what badges are for.
 
-## Development
+## Questions
 
-| File | Role |
-|---|---|
-| `HomeReel.pyw` | Desktop application |
-| `app.py` | Console entry point |
-| `installer.py` | Libraries and Windows shortcuts |
-| `homereel/desktop.py` | Window, single instance, start with Windows |
-| `homereel/tray.py` | Icon next to the clock |
-| `homereel/server.py` | Shared startup |
-| `homereel/core.py` | Configuration, database, shared objects |
-| `homereel/scan.py` | Folder scan, movie / show classification, diagnostic |
-| `homereel/tmdbapi.py` | TMDB pages, posters and episodes |
-| `homereel/profiles.py` | Profiles, codes, sessions, temporary links |
-| `homereel/library.py` | Library, posters, badges, progress |
-| `homereel/media.py` | Tracks, subtitles, previews |
-| `homereel/hls.py` | On-the-fly conversion (HLS), graphics card, HDR |
-| `homereel/subs.py` | Online subtitle search |
-| `homereel/moves.py` | Renamed or moved files |
-| `homereel/settings.py` | Settings page |
-| `homereel/watcher.py` | Folder watching |
-| `homereel/art.py` | Personal images and image serving |
-| `homereel/videos.py` | Videos library: scan, categories, thumbnails |
-| `homereel/backup.py` | Daily backup |
-| `static/index.html` | Interface: page structure |
-| `static/style.css` | Interface: styles and four themes |
-| `static/app.js` | Interface: startup, themes, sign-in |
-| `static/js/` | Interface: library, title page, player, videos, settings, navigation |
-| `static/vendor/` | hls.js (Apache 2.0), bundled: no CDN |
-| `static/theme.js` | Applies the theme before the page is drawn |
-| `tests/` | Automated tests |
+**A movie has no poster, or the wrong one?**
+Check your TMDB key in the settings first. Then, on its page: **⋯**, then **Corriger la fiche**.
 
-```
-python -m pip install -r requirements-dev.txt
-python -m pytest
+**A new movie does not show up?**
+Press **F5**. Folders are also read again on every start.
+
+**I unplugged my drive. Do I lose everything?**
+No. When a folder cannot be found, HomeReel deletes nothing.
+
+**Where is my library?**
+In the folder of `HomeReel.exe`. The exact location is shown at the bottom of the settings.
+
+**How do I update?**
+Close HomeReel, then replace `HomeReel.exe` and `libmpv-2.dll`. Nothing else changes.
+
+**How do I uninstall?**
+Delete HomeReel's folder. Your videos are not in it, unless you put them there.
+
+## Building
+
+From Windows, Linux or macOS, without Visual Studio:
+
+```sh
+pip install -r native/requirements.txt
+python native/build.py paquet
 ```
 
-Interface test (Node.js 20 or newer): it starts HomeReel with a small fake library, opens the page in jsdom and checks the main journeys (profiles, search, badges, themes, movie page, player, diagnostic).
+`HomeReel.zip` ends up in `native/dist/`. Details (in French) are in [`native/`](native/README.md).
 
-```
-cd tests/ui
-npm install
-npm test
-```
+## Contributing
 
-Tests cover the scan, profiles, progress, temporary links, subtitles, tracks, badges, backups and the serving of interface files. Those using real video files need ffmpeg and ffprobe and are skipped if absent. They also run on GitHub on every push (Actions tab). To use another data folder (config, database, cache), set the `HOMEREEL_HOME` environment variable.
-
-## Personal files (not versioned)
-
-`config.json` (API key, paths), `secret.key` (session key), `homereel.db` (library, profiles, progress), `custom/` (your personal images), `backups/` and `cache/` are ignored by Git. Never publish your TMDB key.
+A bug, an idea? [Open an issue](https://github.com/6c75636173/HomeReel/issues/new/choose). For a bug, attach `homereel-natif.log`, found next to `HomeReel.exe`. Read it first: it may contain file names.
 
 ## Credits
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+- [mpv](https://mpv.io) and [FFmpeg](https://ffmpeg.org), LGPL licence, for playback; Windows build by [zhongfly](https://github.com/zhongfly/mpv-winbuild)
+- [SQLite](https://sqlite.org), [JSON for Modern C++](https://github.com/nlohmann/json) and [stb_image](https://github.com/nothings/stb)
+- [hls.js](https://github.com/video-dev/hls.js), Apache 2.0 licence, for the Python version
+- [TMDB](https://www.themoviedb.org) for pages and images. This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Built with the help of an AI (Claude, by Anthropic). Released under the [MIT](LICENSE) licence; components keep [their own licences](licences/LISEZ-MOI.md).

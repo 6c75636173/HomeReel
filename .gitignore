@@ -37,3 +37,10 @@ venv/
 .DS_Store
 Thumbs.db
 .pytest_cache/
+
+# Programmes compilés : ils vont dans les versions publiées, pas dans le code
+native/obj/
+*.exe
+*.dll
+*.zip
+*.7z
