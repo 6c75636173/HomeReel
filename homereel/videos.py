@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import abort, jsonify, request, send_file
 
-from .core import CFG, CUSTOM, VTHUMBS, app, db, discard, path_of, under
+from .core import CFG, CUSTOM, VTHUMBS, app, db, discard, is_clip, path_of, say, under
 from .media import probe
 from .moves import find_moves, stat_of
 
@@ -38,7 +38,7 @@ def scan_videos():
     with db() as c:
         rows = {r["path"]: r for r in c.execute("SELECT i.* FROM items i JOIN meta m ON m.key=i.key WHERE m.kind='video'")}
         known = {p: r["key"] for p, r in rows.items()}
-        all_items = {r["path"] for r in c.execute("SELECT path FROM items")}
+        all_items = {r["path"]: r["id"] for r in c.execute("SELECT id, path FROM items")}
         lost = [rows[p] for p in rows if p not in found and not any(under(p, g) for g in gone)]
         for old, path in find_moves(lost, [p for p in found if p not in all_items]):   # renommée ou déplacée
             c.execute("UPDATE items SET path=?, size=?, mtime=? WHERE id=?", (path, *stat_of(path), old["id"]))
@@ -47,6 +47,9 @@ def scan_videos():
             lost.remove(old)
         for r in lost:
             c.execute("DELETE FROM items WHERE id=?", (r["id"],))
+        for p, i in all_items.items():   # pris pour un film avant que ce dossier soit réservé aux vidéos, et effacé du disque depuis
+            if p not in rows and p not in found and is_clip(p) and not any(under(p, g) for g in gone):
+                c.execute("DELETE FROM items WHERE id=?", (i,))
         for p, r in rows.items():
             if p in found and (r["size"], r["mtime"]) != stat_of(p):
                 c.execute("UPDATE items SET size=?, mtime=? WHERE id=?", (*stat_of(p), r["id"]))
@@ -60,7 +63,7 @@ def scan_videos():
                 c.execute("UPDATE items SET key=?, season=NULL, episode=NULL WHERE path=?", (key, path))
             else:
                 c.execute("INSERT INTO items(path, key, season, episode, size, mtime) VALUES(?,?,NULL,NULL,?,?)", (path, key, *stat_of(path)))
-        c.execute("DELETE FROM meta WHERE kind='video' AND key NOT IN (SELECT key FROM items)")
+        c.execute("DELETE FROM meta WHERE key NOT IN (SELECT key FROM items)")   # y compris les fiches de films prises à tort
         c.execute("DELETE FROM video_cat WHERE key NOT IN (SELECT key FROM meta)")
     return gone
 
@@ -86,6 +89,7 @@ def vthumb(i):
             tmp.unlink(missing_ok=True)
             abort(404)
         os.replace(tmp, f)
+        say(f"  Miniature  {title_of(src)}  →  {f}")
     return send_file(f, max_age=3600)
 
 

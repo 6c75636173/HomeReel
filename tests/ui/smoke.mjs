@@ -46,6 +46,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const typeQ = async v => { type($('#q'), v); await sleep(260); };   // la recherche attend la fin de la frappe
 const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
 const cards = () => $$('#grid .card').map(c => c.getAttribute('title'));
+const sagas = () => $('#sagas').hidden ? [] : $$('#sagas .ctile').map(t => t.title);
 let step = 0;
 const ok = name => console.log(`  ✓ ${++step}. ${name}`);
 
@@ -62,7 +63,11 @@ try {
 
   assert.equal(cards().length, 5);
   assert.equal(d.documentElement.dataset.theme, 'cinema');
-  ok('5 films affichés, thème par défaut « cinéma »');
+  assert.deepEqual(sagas(), ['Star Wars Collection']);
+  assert.ok(cards().filter(t => /star wars/i.test(t)).length >= 2, 'les films d’une saga restent visibles un par un');
+  assert.ok($('#grid').compareDocumentPosition($('#sagas')) & w.Node.DOCUMENT_POSITION_FOLLOWING, 'les sagas viennent après les films');
+  assert.equal($$('.rail').length, 0);
+  ok('tous les films dans une seule grille, les sagas en dessous, thème par défaut « cinéma »');
 
   // Recherche
   await typeQ('gladiator');
@@ -70,21 +75,27 @@ try {
   await typeQ('star wars');
   assert.equal(cards().length, 3);
   assert.match($('#bulk').textContent, /3 résultats/);
-  assert.match($('#chips').textContent, /Star Wars Collection · 2/);
+  assert.deepEqual(sagas(), ['Star Wars Collection']);
   ok('recherche : « star wars » trouve toute la saga (y compris Rogue One)');
 
   // Badges : création depuis une recherche, filtre, retrait
   const bulkInput = $('#bulk input');
   bulkInput.value = 'Univers SW';
   click($('#bulk .btn'));
-  await waitFor(() => /Univers SW · 3/.test($('#chips').textContent), 'badge créé');
+  await waitFor(() => /3 titres dans « Univers SW »/.test($('#toast').textContent), 'badge créé');
   await typeQ('');
-  const chip = $$('#chips .chip').find(c => /Univers SW/.test(c.textContent));
-  click(chip);
+  await waitFor(() => sagas().join() === 'Star Wars Collection,Univers SW', 'le badge rejoint les sagas');
+  click($$('#sagas .ctile').find(t => t.title === 'Univers SW'));
   assert.equal(cards().length, 3);
-  click($$('#chips .chip').find(c => /Univers SW/.test(c.textContent)));
+  assert.match($('#vbar').textContent, /Tous les films.*Univers SW.*3/);
+  assert.deepEqual(sagas(), []);
+  click($('#vbar .btn'));
   assert.equal(cards().length, 5);
-  ok('badge créé en un clic depuis la recherche, puis utilisé comme filtre');
+  assert.equal($('#vbar').hidden, true);
+  click($$('#sagas .ctile')[0]);
+  d.body.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(cards().length, 5);
+  ok('badge créé en un clic depuis la recherche, ouvert comme une saga, puis retour à tous les films');
 
   // Images personnelles : une affiche ajoutée à un film qui n'en a pas
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -257,6 +268,21 @@ try {
   await waitFor(() => $('#panel select[aria-label="Rôle de Testeur"]')?.value === 'admin', 'profils');
   click($('#close'));
   ok('réglages et rôles des profils');
+
+  // Dossier « videos » rangé par erreur dans les films : la question, puis chaque chose à sa place
+  const conf = await (await w.fetch('/api/settings')).json(), save = body => w.fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  await save({ folders: [...conf.folders, ...conf.video_folders], video_folders: [] });
+  await w.poll();
+  await waitFor(() => cards().includes('Redstone'), 'les vidéos se mélangent aux films', 20000);
+  w.eval('askedClips = false');
+  w.askClips();
+  await waitFor(() => !$('#dlg').hidden && /Réserver « .*videos » à l’onglet Vidéos/.test($('#dlg-t').textContent), 'question sur le dossier de vidéos');
+  $('#dlg-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await waitFor(() => cards().length === 5 && !cards().includes('Redstone'), 'les films seulement', 20000);
+  click($('#t-videos'));
+  await waitFor(() => /4 vidéos/.test($('#grid .ctile').textContent), 'les vidéos dans leur onglet');
+  click($('#t-movies'));
+  ok('dossier de vidéos pris pour des films : question, puis vidéos seulement dans leur onglet');
 
   // Déconnexion
   click($('#avatar-btn'));

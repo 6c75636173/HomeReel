@@ -2,9 +2,9 @@
 
 La version complète, qui sert aussi les téléphones et les télés de la maison. Pour un usage simple sur le PC, préfère [`HomeReel.exe`](../README.md) : les deux partagent la même bibliothèque. · [English](python-version.en.md)
 
-| Accueil | Fiche d'un film |
-|---|---|
-| ![Accueil](python-accueil.png) | ![Fiche d'un film](python-fiche.png) |
+| Accueil | Toutes les sagas, sous les films | Fiche d'un film |
+|---|---|---|
+| ![Accueil](python-accueil.png) | ![Toutes les sagas, sous les films](python-sagas.png) | ![Fiche d'un film](python-fiche.png) |
 
 <sub>Captures faites avec des films et des affiches inventés.</sub>
 
@@ -18,7 +18,8 @@ La version complète, qui sert aussi les téléphones et les télés de la maiso
 - Fiche détaillée au clic : durée, réalisateur, distribution, titres proches déjà présents dans ta bibliothèque, noms, résumés et vignettes des épisodes
 - Un clic sur un acteur affiche tous ses titres de ta bibliothèque
 - Correction en un clic d'une mauvaise jaquette
-- Reprise de lecture, « vu / non vu », accueil en rangées (reprendre, à suivre, ajouts récents, à regarder ce soir, sagas, genres), épisode suivant avec compte à rebours
+- Reprise de lecture, « vu / non vu », titres en cours sur l'accueil, épisode suivant avec compte à rebours
+- Tous les films dans une seule grille, puis toutes les sagas en dessous ; pareil pour les séries
 - Profils façon « Qui regarde ? », avec code facultatif, photo et rôle : administrateur, utilisateur ou **enfant** (seulement les titres de son âge)
 - **Page Réglages** : dossiers, clé TMDB, accès réseau… sans éditer de fichier
 - Nouveaux fichiers ajoutés tout seuls ; un fichier renommé ou déplacé garde sa progression
@@ -64,7 +65,18 @@ La version complète, qui sert aussi les téléphones et les télés de la maiso
 - **Démarrer avec Windows** : dans les réglages, désactivé par défaut. HomeReel démarre alors sans ouvrir sa fenêtre.
 - **Raccourcis** : **Ctrl+F** rechercher, **Ctrl+1 / 2 / 3** films, séries, vidéos, **Ctrl+,** réglages, flèches pour passer d'une affiche à l'autre, clic droit sur une affiche pour les actions rapides.
 - **Mémoire** : la consommation du moment est affichée dans les réglages. Pendant un film, ou fenêtre réduite depuis 30 secondes, les affiches quittent la mémoire.
-- **En console** (serveur sans écran, autre système) : `python app.py` fonctionne comme avant, dans le navigateur.
+- **En console** (terminal de VS Code, serveur sans écran, autre système) : `python app.py` fonctionne dans le navigateur. Le terminal montre les dossiers analysés, le nombre de titres, puis chaque image téléchargée avec le chemin du fichier :
+
+  ```
+  Films et séries : E:/Films, E:/Series
+  Vidéos          : E:/Videos
+  Bibliothèque : 214 films, 12 séries, 35 vidéos
+    Affiche    Gladiator (2000)  →  E:\HomeReel\cache\movie_98.jpg
+    Fond       Gladiator (2000)  →  E:\HomeReel\cache\movie_98_bg.jpg
+  Terminé : 2 images téléchargées dans E:\HomeReel\cache
+  ```
+
+  Les images déjà présentes ne sont pas retéléchargées. Pour tout reprendre, efface les fichiers `.jpg` du dossier `cache/` et relance.
 
 En cas de souci au lancement, regarde `homereel.log` et `homereel-erreur.log` dans le dossier du projet.
 
@@ -76,7 +88,7 @@ Tout se règle dans la page **Réglages**, ouverte sur le PC qui héberge HomeRe
 |---|---|
 | `tmdb_api_key` | Clé d'API TMDB (clé v3 ou jeton v4) |
 | `folders` | Dossiers à scanner (films et séries) |
-| `video_folders` | Dossiers de la bibliothèque Vidéos (clips courts). Le premier sous-dossier devient la catégorie |
+| `video_folders` | Dossiers de la bibliothèque Vidéos (clips courts), jamais analysés comme des films. Le premier sous-dossier devient la catégorie |
 | `port` | Port de l'application (5000 par défaut) |
 | `open_browser` | Ouvre le navigateur au lancement (en console seulement) |
 | `on_close` | Fenêtre fermée : `auto` (continuer si la maison a accès), `quit` ou `tray` |
@@ -110,7 +122,7 @@ Tout se règle dans la page **Réglages**, ouverte sur le PC qui héberge HomeRe
 
 En haut : **Films / Séries / Vidéos**, la recherche (raccourci **/**), les **Filtres** (genre, tri, non vus, dans ma langue) et ton **avatar**, qui ouvre le menu : langue audio, thème, mode TV, profil, réglages, diagnostic. Sur téléphone, les onglets passent en bas de l'écran.
 
-L'accueil propose de **reprendre** le dernier titre en cours, ou l'épisode à suivre, puis des rangées : ajouts récents, à regarder ce soir (un tirage par jour), sagas, genres. Les rangées apparaissent à partir de 13 titres. « ⋯ » puis « Retirer de Reprendre » enlève un titre abandonné, sans effacer sa progression.
+L'accueil propose de **reprendre** le dernier titre en cours, ou l'épisode à suivre, puis affiche **tous tes films** dans une seule grille. **Toutes tes sagas** viennent en dessous, après une séparation discrète. L'onglet Séries suit la même présentation. « ⋯ » puis « Retirer de Reprendre » enlève un titre abandonné, sans effacer sa progression.
 
 Sur les affiches : barre de progression, coche « vu », et nombre d'épisodes restants pour les séries. Le bouton **Retour** ferme le lecteur, puis la fiche.
 
@@ -176,9 +188,9 @@ L'âge conseillé vient de TMDB (classification française, sinon américaine). 
 
 La recherche ignore les accents et la ponctuation et cherche dans le titre français, le **titre original**, le **nom du fichier**, la **saga TMDB** et les badges. Les mots peuvent être dans n'importe quel ordre : « moche mechant » trouve « Moi, moche et méchant 2 ».
 
-Sous la barre du haut, des **badges** (en forme de pastilles) regroupent les films d'un même univers. Un clic filtre la liste, un second clic enlève le filtre. Il y en a de deux sortes :
+Sous la grille, la partie **Sagas** regroupe les films d'un même univers ; ils restent aussi visibles un par un au-dessus. Un clic ouvre la saga dans l'ordre de sortie, **Tous les films** ou **Échap** ramène au même endroit. Pour en trouver une vite, tape son nom dans la recherche. Il y en a de deux sortes :
 
-- **Les sagas TMDB**, ajoutées automatiquement (« Star Wars Collection »…). TMDB sépare parfois un univers en plusieurs sagas, par exemple les films des Minions et ceux de « Moi, moche et méchant ».
+- **Les sagas TMDB** d'au moins deux films, ajoutées automatiquement (« Star Wars Collection »…). TMDB sépare parfois un univers en plusieurs sagas, par exemple les films des Minions et ceux de « Moi, moche et méchant ».
 - **Tes badges**, pour réunir ce que TMDB sépare. Deux façons de les créer :
   1. Tape une recherche (par exemple `star wars`) : une barre propose « Ajouter à ce badge », dont le nom est déjà rempli. Tous les résultats y entrent d'un coup.
   2. Dans la fiche d'un film, menu « ⋯ », « Ajouter un badge ». La croix d'un badge le retire de ce film.
@@ -197,7 +209,7 @@ Une image personnelle passe avant celle de TMDB et n'est jamais écrasée par un
 
 Un troisième onglet, **Vidéos**, pour les clips courts qui n'ont rien à faire avec TMDB : captures de parties, vidéos YouTube téléchargées, montages…
 
-1. Dans `config.json`, ajoute `"video_folders": ["D:/Videos"]` (liste de dossiers).
+1. Dans **Réglages**, ajoute le dossier à la liste **Vidéos** (ou `"video_folders": ["D:/Videos"]` dans `config.json`). Il n'apparaît alors ni dans Films ni dans Séries, même s'il est aussi dans leur liste ou dans un dossier plus grand.
 2. Range les clips : **chaque sous-dossier devient une catégorie**, par exemple `D:/Videos/Garry's Mod/…` et `D:/Videos/Minecraft/…`. Les fichiers à la racine vont dans « Sans catégorie ».
 3. Lance « Actualiser la bibliothèque » (menu de l'avatar).
 

@@ -23,14 +23,26 @@ async function openSettings() {
   if (!ME.local) { openPage('settings', 'Réglages', h('p', { class: 'f-ov' }, 'Les réglages touchent aux dossiers du PC : ouvre HomeReel sur le PC qui l’héberge (http://127.0.0.1) pour les changer.')); return; }
   const [s, dk] = await Promise.all([J('/api/settings'), J('/api/desktop').catch(() => ({}))]);
   if (s.error && !s.folders) { toast(s.error); return; }
+  // un dossier de vidéos n'est jamais aussi un dossier de films : le mettre dans une liste le retire de l'autre
+  const flat = p => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() + '/', inside = (p, dir) => flat(p).startsWith(flat(dir));
+  const lists = { folders: s.folders.filter(f => !s.video_folders.some(v => inside(f, v))), video_folders: [...s.video_folders] }, draw = {};
+  const addFolder = (key, f) => {
+    if (key === 'folders' && lists.video_folders.some(v => inside(f, v))) { toast(`« ${f} » est réservé à l’onglet Vidéos. Retire-le d’abord de cette liste.`); return; }
+    if (!lists[key].some(x => flat(x) === flat(f))) lists[key].push(f);
+    if (key === 'video_folders' && lists.folders.some(x => inside(x, f))) {
+      lists.folders = lists.folders.filter(x => !inside(x, f));
+      toast(`« ${f} » n’apparaîtra plus dans Films ni dans Séries.`);
+    }
+    draw.folders(); draw.video_folders();
+  };
   const folders = (key, title, help) => {
-    const l = [...s[key]], box = h('div', { class: 'folders' }), hold = h('div');
-    const draw = () => box.replaceChildren(...l.map((f, i) => h('div', { class: 'folder' }, icon('folder'), h('span', {}, f), s.absent.includes(f) ? h('em', {}, 'introuvable') : '',
-      h('button', { class: 'btn round', title: 'Retirer ce dossier', 'aria-label': 'Retirer ' + f, onclick: () => { l.splice(i, 1); draw(); } }, icon('close')))));
-    draw();
-    values.push(() => ({ [key]: l }));
+    const box = h('div', { class: 'folders', 'data-list': key }), hold = h('div');
+    draw[key] = () => box.replaceChildren(...lists[key].map((f, i) => h('div', { class: 'folder' }, icon('folder'), h('span', {}, f), s.absent.includes(f) ? h('em', {}, 'introuvable') : '',
+      h('button', { class: 'btn round', title: 'Retirer ce dossier', 'aria-label': 'Retirer ' + f, onclick: () => { lists[key].splice(i, 1); draw[key](); } }, icon('close')))));
+    draw[key]();
+    values.push(() => ({ [key]: lists[key] }));
     return h('section', { class: 'set' }, h('h3', {}, title), h('p', { class: 'small' }, help), box, hold,
-      h('button', { class: 'btn', onclick: () => hold.replaceChildren(folderPicker(f => { if (!l.includes(f)) l.push(f); draw(); })) }, icon('plus'), 'Ajouter un dossier'));
+      h('button', { class: 'btn', onclick: () => hold.replaceChildren(folderPicker(f => addFolder(key, f))) }, icon('plus'), 'Ajouter un dossier'));
   };
   const values = [];
   const input = (key, type, attrs = {}) => { const i = h('input', { type, value: s[key] ?? '', ...attrs }); values.push(() => ({ [key]: i.value })); return i; };
@@ -47,7 +59,7 @@ async function openSettings() {
     s.error ? h('p', { class: 'err' }, s.error) : '',
     s.ffmpeg ? '' : h('p', { class: 'err' }, 'ffmpeg n’est pas installé : les formats que le navigateur ne lit pas ne pourront pas être convertis. Dans un terminal : winget install ffmpeg, puis relance HomeReel.'),
     folders('folders', 'Films et séries', 'HomeReel reconnaît tout seul les films et les séries d’après les noms de fichiers.'),
-    folders('video_folders', 'Vidéos', 'Clips personnels. Chaque sous-dossier devient une catégorie.'),
+    folders('video_folders', 'Vidéos', 'Clips personnels. Chaque sous-dossier devient une catégorie. Ces dossiers n’apparaissent ni dans Films ni dans Séries.'),
     h('section', { class: 'set' }, h('h3', {}, 'Fiches et affiches'), h('p', { class: 'small' }, 'Clé gratuite sur themoviedb.org : Paramètres, puis API.'),
       h('div', { class: 'row' }, tmdb, h('button', { class: 'btn', onclick: async () => {
         tres.textContent = 'Essai…';
@@ -68,6 +80,18 @@ async function openSettings() {
       lab('Port', input('port', 'number', { min: 1, max: 65535 })), lab('Sauvegardes gardées', input('backups_keep', 'number', { min: 1, max: 100 })),
       check('watch_folders', 'Ajouter tout seul les nouveaux fichiers'), check('open_browser', 'Ouvrir le navigateur au lancement')),
     h('div', { class: 'row sticky' }, saveBtn, h('button', { class: 'btn', onclick: () => closeP() }, 'Annuler')));
+}
+
+/* Un dossier « Videos » analysé comme des films : ses clips prennent l'affiche des films du même nom. On propose, une fois, de le réserver à l'onglet Vidéos. */
+let askedClips = false;
+async function askClips() {
+  if (askedClips || !isAdmin() || !ME.local) return;
+  askedClips = true;
+  const s = await J('/api/settings');
+  if (!s.clips || store.get('not-clips') === s.clips) return;
+  if (!await dialog({ title: `Réserver « ${s.clips} » à l’onglet Vidéos ?`, ok: 'Oui, seulement dans Vidéos', no: 'Non, ce sont des films',
+    text: 'Ce dossier est analysé comme des films et des séries : ses vidéos peuvent prendre l’affiche et le résumé d’un film du même nom.' })) { store.set('not-clips', s.clips); return; }
+  if (await send('/api/settings', { folders: s.folders, video_folders: [...s.video_folders, s.clips] })) { toast('C’est fait : analyse des dossiers en cours.'); setTimeout(poll, 400); }
 }
 
 /* ===== Profils ===== */

@@ -119,7 +119,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .sw i { width: 14px; height: 14px; margin-right: -5px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .4); }
 
 /* ===== Pastilles (badges) et barre d'ajout ===== */
-#chips { display: flex; gap: 8px; overflow-x: auto; padding: 14px clamp(14px, 3vw, 36px) 4px; scrollbar-width: thin; }
 .chip { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--chip-r);
         background: var(--raised); font-size: 13px; white-space: nowrap; }
 button.chip:hover, .chip.on { border-color: var(--accent); color: var(--accent); }
@@ -288,6 +287,13 @@ h2.sec { padding: 22px clamp(14px, 3vw, 36px) 6px; font-size: 18px; }
 .dotc { width: 38px; height: 38px; border: 3px solid var(--sheet); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
 .dotc.on { box-shadow: 0 0 0 3px var(--ink); }
 
+/* ===== Sagas : une séparation discrète, puis toutes les sagas ===== */
+.sep { display: flex; align-items: center; gap: 10px; margin: 0 clamp(14px, 3vw, 36px); font: 600 14px var(--font); color: var(--dim); }
+.sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.sep small { font-weight: 400; opacity: .8; }
+#sagas .grid { padding-top: 16px; }
+#grid:has(+ #sagas:not([hidden])) { padding-bottom: 34px; }
+
 /* ===== Fiche enrichie ===== */
 .people { margin: 8px 0; }
 .minis { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 10px; }
@@ -337,10 +343,9 @@ label.inline { display: inline-flex; align-items: center; gap: 8px; color: var(-
 .avatar, .av { overflow: hidden; flex: none; } .avatar img, .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar { display: grid; place-items: center; padding: 0; }
 span.avatar { width: 34px; height: 34px; }
-.rail.posters .card { flex: 0 0 clamp(118px, 12vw, 160px); scroll-snap-align: start; }
 .rail { padding-top: 8px; padding-bottom: 16px; scroll-padding-inline: clamp(14px, 3vw, 36px); }
 [data-tv] .rail { scroll-padding-inline: 48px; }
-h2.sec { display: flex; align-items: baseline; gap: 10px; } h2.sec small { font: 400 14px var(--font); color: var(--dim); }
+h2.sec { display: flex; align-items: baseline; gap: 10px; } h2.sec small, h2.sec2 small { font: 400 14px var(--font); color: var(--dim); } h2.sec2 small { margin-left: 10px; }
 .card .bar, .ep-pic .bar { height: 4px; background: rgba(0, 0, 0, .6); }
 .card .t small { display: block; font: 400 12px var(--font); opacity: .8; }
 .left-n { position: absolute; top: 6px; right: 6px; min-width: 22px; padding: 0 6px; border-radius: 11px; background: rgba(0, 0, 0, .78); color: #fff; font-size: 12px; font-weight: 800; line-height: 22px; text-align: center; }
@@ -377,7 +382,7 @@ h2.sec { display: flex; align-items: baseline; gap: 10px; } h2.sec small { font:
 [data-tv] .card:focus .t { opacity: 1; transform: none; }
 [data-tv] .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); padding: 24px 48px 80px; }
 [data-tv] .vgrid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-[data-tv] .rail.posters .card { flex-basis: 190px; } [data-tv] .rail { padding: 16px 48px 24px; }
+[data-tv] .rail { padding: 16px 48px 24px; } [data-tv] .sep { margin: 0 48px; }
 [data-tv] .cb { width: 60px; height: 60px; font-size: 27px; }
 [data-tv] #player video::cue { font-size: 130%; }
 

@@ -2,9 +2,9 @@
 
 The complete version, which also serves the phones and TVs in the house. For simple use on the PC, prefer [`HomeReel.exe`](../README.en.md): both share the same library. · [Français](version-python.md)
 
-| Home | Movie page |
-|---|---|
-| ![Home](python-accueil.png) | ![Movie page](python-fiche.png) |
+| Home | Every collection, below the movies | Movie page |
+|---|---|---|
+| ![Home](python-accueil.png) | ![Every collection, below the movies](python-sagas.png) | ![Movie page](python-fiche.png) |
 
 <sub>Screenshots taken with made-up movies and posters.</sub>
 
@@ -18,7 +18,8 @@ The complete version, which also serves the phones and TVs in the house. For sim
 - Detail page: runtime, director, cast, similar titles already in your library, episode names, summaries and thumbnails
 - One click on an actor shows all their titles in your library
 - One-click fix for a wrong poster
-- Resume playback, home rows (resume, up next, recently added, tonight, collections, genres), next episode with a countdown
+- Resume playback, titles in progress on the home page, next episode with a countdown
+- All movies in a single grid, then every collection below; same for shows
 - **Settings page**, new files added automatically, renamed files keep their progress
 - Roles: administrator, user or **child** (only titles suitable for their age)
 - **TV mode**: everything works with a remote or the arrow keys
@@ -55,7 +56,7 @@ The complete version, which also serves the phones and TVs in the house. For sim
 
 The window uses Edge, already part of Windows, without tabs or address bar. Closing it quits HomeReel, unless other devices at home have access: the server then stays next to the clock. Settings: start with Windows (off by default), what closing does, current memory use. Shortcuts: **Ctrl+F** search, **Ctrl+1 / 2 / 3** tabs, **Ctrl+,** settings, arrow keys between posters, right-click for quick actions. While a movie plays, or 30 seconds after the window is minimised, posters leave memory.
 
-To uninstall: `python installer.py --retirer`. In a console or on another system, `python app.py` works in the browser as before.
+To uninstall: `python installer.py --retirer`. In a console or on another system, `python app.py` works in the browser; the terminal lists the scanned folders, the number of titles, and every downloaded image with its file path. Images already there are not downloaded again: delete the `.jpg` files in `cache/` to fetch them all again.
 
 ## `config.json` options
 
@@ -65,7 +66,7 @@ Everything is available on the **Settings** page, on the PC hosting HomeReel, wi
 |---|---|
 | `tmdb_api_key` | TMDB API key (v3 key or v4 token) |
 | `folders` | Folders to scan (movies and shows) |
-| `video_folders` | Folders of the Videos library (short clips). The first subfolder becomes the category |
+| `video_folders` | Folders of the Videos library (short clips), never scanned as movies. The first subfolder becomes the category |
 | `port` | Application port (5000 by default) |
 | `open_browser` | Open the browser at launch (console only) |
 | `on_close` | Window closed: `auto` (keep running if the home has access), `quit` or `tray` |
@@ -107,7 +108,7 @@ Notes:
 
 ## Interface and themes
 
-The home page offers to **resume** your last title or play the next episode, followed by rows (from 13 titles): recently added, tonight, collections, genres. Posters show progress, a tick when watched, and the number of episodes left. The browser's **Back** button closes the player, then the page. On a phone, the tabs move to the bottom.
+The home page offers to **resume** your last title or play the next episode, then shows **all your movies** in a single grid. **All your collections** come below, after a discreet separator. The Shows tab works the same way. Posters show progress, a tick when watched, and the number of episodes left. The browser's **Back** button closes the player, then the page. On a phone, the tabs move to the bottom.
 
 | Theme | Mood |
 |---|---|
@@ -140,9 +141,9 @@ Ages come from TMDB (French rating, otherwise American). **A title of unknown ag
 
 Search ignores accents and punctuation and looks in the French title, the **original title**, the **file name**, the **TMDB collection** and the badges. Words can be in any order.
 
-Under the top bar, **badges** (pills) group movies of the same universe. Click one to filter, click again to clear. There are two kinds:
+Below the grid, the **Sagas** part groups movies of the same universe; they also stay visible one by one above. Click one to open it in release order; **Tous les films** or **Esc** brings you back to the same place. To find one quickly, type its name in the search. There are two kinds:
 
-- **TMDB collections**, added automatically. TMDB sometimes splits one universe into several collections (for example the Minions movies and the Despicable Me movies).
+- **TMDB collections** with at least two movies, added automatically. TMDB sometimes splits one universe into several collections (for example the Minions movies and the Despicable Me movies).
 - **Your own badges**, to join what TMDB separates. Type a search (for example `star wars`): a bar offers "Add these movies" to a badge whose name is pre-filled. Or use the "⋯" menu of a movie page. The cross on a badge removes it from that movie.
 
 A movie can have several badges. Badges are shared between profiles; an empty badge disappears.
@@ -159,7 +160,7 @@ A personal image takes priority over TMDB's and is never overwritten by an updat
 
 A third tab, **Videos**, for short clips that have nothing to do with TMDB: gameplay captures, downloaded YouTube videos, edits…
 
-1. In `config.json`, add `"video_folders": ["D:/Videos"]` (a list of folders).
+1. In the settings, add the folder to the **Vidéos** list (or `"video_folders": ["D:/Videos"]` in `config.json`). It then shows up neither in Movies nor in Shows, even if it is also in their list or inside a larger folder.
 2. Sort the clips: **each subfolder becomes a category**, for example `D:/Videos/Garry's Mod/…` and `D:/Videos/Minecraft/…`. Files at the root go to "No category".
 3. Run "Refresh library" (avatar menu).
 

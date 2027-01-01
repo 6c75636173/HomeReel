@@ -41,9 +41,10 @@ Free, open source, no account, no subscription. You pick your folders, HomeReel 
 |---|---|
 | ![Movie page: summary, rating, runtime, cast](docs/fiche.png) | ![Show page: seasons and episodes](docs/serie.png) |
 | **The whole library** | **The player** |
-| ![Poster grid with the progress of each title](docs/films.png) | ![Player controls and subtitle choice](docs/lecteur.png) |
+| ![End of the movie grid, then every collection](docs/films.png) | ![Player controls and subtitle choice](docs/lecteur.png) |
 
 - **Posters, summaries, ratings and cast** come from [TMDB](https://www.themoviedb.org), then stay on your PC.
+- **All your titles in a single grid**, then all your collections gathered below.
 - **A forgiving search**: accents, punctuation, original title, collection or actor.
 - **Badges** to gather a whole universe, on top of the collections found automatically.
 - **Wrong page?** Search for the right title and pick it from the list.
@@ -148,6 +149,9 @@ Check your TMDB key in the settings first. Then, on its page: **⋯**, then **Co
 
 **A new movie does not show up?**
 Press **F5**. Folders are also read again on every start.
+
+**My personal videos are mixed with the movies?**
+In the settings, add their folder to **Vidéos personnelles** (**Vidéos** in the Python version). It leaves the movies and shows, even if it was in their list too.
 
 **I unplugged my drive. Do I lose everything?**
 No. When a folder cannot be found, HomeReel deletes nothing.

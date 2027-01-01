@@ -37,10 +37,22 @@ int main(int c, char** v) {
     MoveFileW(wide(F).c_str(), wide(F + "_off").c_str()); scan(); m.load(); CHECK(m.movies.size() == 3); MoveFileW(wide(F + "_off").c_str(), wide(F).c_str());   // disque débranché
     { Db d; d.run("UPDATE meta SET age=0 WHERE key=?", "movie:gladiateur:2000"); } Profile kid = ps[1]; kid.role = "child"; CHECK(m.login(kid, "")); CHECK(m.movies.size() == 1 && m.shows.empty());
     m.login(ps[0], "42"); CHECK(!listDir(BASE + "\\backups").empty()); CFG["port"] = 1; CHECK(saveCfg()); loadCfg(); CHECK(CFG["port"] == 1 && CFG["autre"] == 7);
+    // dossier de vidéos rangé par erreur dans les films, puis réservé aux vidéos (il reste dans les deux listes), puis rendu aux films
+    string V = BASE + "\\Videos"; put(V + "\\Gladiateur (2000).mp4", 301); put(V + "\\Minecraft\\Base_secrète.mp4", 302);
+    auto kinds = [&](const string& w) { Db d; Q q(d, ("SELECT COUNT(*) FROM items i JOIN meta m ON m.key=i.key WHERE " + w).c_str()); q.next(); return (int)q.num(0); };
+    CFG["folders"].push_back(V); scan(); m.load(); auto two = m.find("movie:gladiateur:2000"); CHECK(two && two->v.size() == 2 && m.movies.size() == 4);
+    long long clip = 0; { Db d; Q q(d, "SELECT id FROM items WHERE path LIKE '%Videos%Gladiateur%'"); q.next(); clip = q.num(0); } m.saveProgress(clip, 60, 300, false);
+    CFG["video_folders"] = json::array({V}); scan(); m.load(); two = m.find("movie:gladiateur:2000"); CHECK(two && two->v.size() == 1 && m.movies.size() == 3); CHECK(kinds("m.kind='video'") == 2 && kinds("m.kind='video' AND m.collection='Minecraft' AND m.title='Base secrète'") == 1);
+    { Db d; Q q(d, "SELECT i.key, w.pos FROM items i JOIN watch w ON w.item_id=i.id WHERE i.id=?"); q.bind(clip); CHECK(q.next() && starts(q.str(0), "video:") && q.str(0).size() == 22 && q.real(1) == 60); } CHECK(sha1("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d");
+    scan(); CHECK(kinds("m.kind='video'") == 2);
+    CFG["video_folders"] = json::array(); scan(); m.load(); CHECK(kinds("m.kind='video'") == 0 && m.movies.size() == 4); CFG["video_folders"] = json::array({V}); scan(); m.load(); CHECK(m.movies.size() == 3);
     if (c > 1) {   // fausse adresse TMDB
         CFG["tmdb_url"] = string(v[1]) + "/3"; CFG["tmdb_images"] = string(v[1]) + "/img/"; CFG["tmdb_api_key"] = "bonne";
         scan(); m.load(); auto x = m.find("movie:gladiateur:2000"); CHECK(x && x->title == "Fiche 7" && x->runtime == 121 && x->actors == "Ada, Alan" && x->director == "Grace" && x->age == 12 && !x->poster.empty() && fileExists(BASE + "\\" + x->poster));
         CHECK(m.shows[0]->eps[0].name == "Épisode un"); CHECK(tmdbTest("mauvaise") == "Clé refusée par TMDB."); CHECK(tmdbTest("bonne").empty()); string e; CHECK(tmdbSearch("x", false, e).size() == 1);
+        auto wipe = [] { int n = 0; WIN32_FIND_DATAA f; HANDLE h = FindFirstFileA((BASE + "\\cache\\*.jpg").c_str(), &f); if (h != INVALID_HANDLE_VALUE) { do n += DeleteFileA((BASE + "\\cache\\" + f.cFileName).c_str()); while (FindNextFileA(h, &f)); FindClose(h); } return n; };
+        int had = wipe(); CHECK(had >= 3); CFG["tmdb_url"] = "http://127.0.0.1:9/3"; scan(); m.load(); CHECK(m.shows[0]->eps[0].name == "Épisode un" && m.shows[0]->eps[0].still.empty() && m.find("movie:gladiateur:2000")->poster.empty());   // cache vidé, sans réseau : les textes restent
+        CFG["tmdb_url"] = string(v[1]) + "/3"; scan(); m.load(); CHECK(wipe() == had && !m.find("movie:gladiateur:2000")->poster.empty());   // puis les images reviennent
         printf("état : %s\n", SCAN.get().c_str());
     }
     stopScan(); printf(bad ? "%d echec(s)\n" : "coeur : tout est bon\n", bad); return bad;

@@ -651,6 +651,145 @@ def test_overlapping_video_root_is_not_scanned_as_movies(hr):
     assert not any(m["title"] == "Super Clip" for m in lib["movies"])
 
 
+def test_a_video_folder_is_never_a_movie_folder(hr):
+    """Le même dossier dans « Films et séries » et dans « Vidéos » : ses fichiers restent des vidéos, et rien que des vidéos."""
+    hr.CFG["folders"] = [str(hr.MEDIA), str(hr.VIDEOS), str(hr.VIDEOS / "Minecraft")]
+    (hr.VIDEOS / "Gladiator.mp4").write_bytes(b"x" * 321)
+    for _ in range(2):
+        hr.scan_files()
+        hr.scan_videos()
+    lib = login(hr).get("/api/library").get_json()
+    assert sum(m["title"] == "Gladiator" for m in lib["movies"]) == 1 and len(lib["videos"]) == 5
+    assert not {"Divers", "Redstone 01", "Base secrète"} & {m["title"] for m in lib["movies"]}
+    assert hr.REPORT["errors"] == []
+
+
+def test_videos_taken_for_movies_become_videos_again(hr):
+    """Dossier ajouté par erreur dans « Films et séries », puis réservé aux vidéos : fiches de films retirées, progression gardée."""
+    clip = hr.VIDEOS / "Gladiator (2000).mp4"
+    clip.write_bytes(b"x" * 321)
+    (hr.VIDEOS / "Show.S01E02.mp4").write_bytes(b"x" * 322)
+    hr.CFG.update(folders=[str(hr.MEDIA), str(hr.VIDEOS)], video_folders=[])
+    hr.scan_videos()
+    hr.scan_files()
+    c = login(hr)
+    lib = c.get("/api/library").get_json()
+    assert len(movie(c, "Gladiator")["versions"]) == 2 and len(lib["shows"]) == 2 and lib["videos"] == []   # l'erreur constatée
+    with hr.db() as d:
+        i = d.execute("SELECT id FROM items WHERE path=?", (str(clip),)).fetchone()["id"]
+        d.execute("UPDATE meta SET poster='movie_98.jpg', overview='Un général trahi' WHERE key LIKE 'movie:divers%'")
+    c.post(f"/api/progress/{i}", json={"pos": 60, "dur": 300})
+    (hr.VIDEOS / "Divers.mp4").unlink()                              # effacé entre-temps : il ne doit pas rester dans les films
+    hr.CFG["video_folders"] = [str(hr.VIDEOS)]                       # il est encore dans les deux listes
+    hr.scan_files()
+    hr.scan_videos()
+    lib = c.get("/api/library").get_json()
+    assert len(movie(c, "Gladiator")["versions"]) == 1 and [s["title"] for s in lib["shows"]] == ["Breaking Bad"]
+    assert {v["title"] for v in lib["videos"]} == {"Prop Hunt entre amis", "Base secrète", "Redstone 01", "Gladiator (2000)", "Show.S01E02"}
+    v = next(v for v in lib["videos"] if v["title"] == "Gladiator (2000)")
+    assert v["item_id"] == i and v["pos"] == 60
+    with hr.db() as d:
+        assert not d.execute("SELECT 1 FROM meta WHERE key NOT IN (SELECT key FROM items)").fetchone()
+
+
+def test_a_video_folder_can_become_a_movie_folder(hr):
+    """Et dans l'autre sens : un dossier retiré des vidéos et mis dans les films y arrive dès la première analyse."""
+    c = login(hr)
+    v = next(v for v in c.get("/api/library").get_json()["videos"] if v["title"] == "Divers")
+    c.post(f"/api/progress/{v['item_id']}", json={"pos": 60, "dur": 300})
+    hr.CFG.update(folders=[str(hr.MEDIA), str(hr.VIDEOS)], video_folders=[])
+    hr.scan_files()
+    hr.scan_videos()
+    lib = c.get("/api/library").get_json()
+    assert lib["videos"] == [] and hr.REPORT["errors"] == []
+    assert movie(c, "Divers")["item_id"] == v["item_id"] and movie(c, "Divers")["pos"] == 60
+
+
+def test_settings_keep_the_two_lists_apart_and_spot_a_video_folder(hr, monkeypatch):
+    monkeypatch.setattr(sys.modules["homereel.settings"], "run_scan", lambda *a: None)
+    c = login(hr)
+    clips = hr.VIDEOS.as_posix()
+    hr.CFG.update(folders=[str(hr.MEDIA), clips], video_folders=[])
+    assert c.get("/api/settings").get_json()["clips"] == clips       # « videos » analysé comme des films : à signaler
+    hr.CFG["folders"] = [hr.VIDEOS.parent.as_posix()]
+    assert c.get("/api/settings").get_json()["clips"] == clips       # même s'il est dans un dossier plus grand
+    (hr.VIDEOS / "Films").mkdir()
+    assert c.get("/api/settings").get_json()["clips"] == ""          # « Vidéos/Films » : c'est bien un dossier de films
+    (hr.VIDEOS / "Films").rename(hr.VIDEOS / "Films GMod")
+    assert c.get("/api/settings").get_json()["clips"] == clips       # une simple catégorie de clips
+    r = c.post("/api/settings", json={"folders": [str(hr.MEDIA), clips], "video_folders": [clips]})
+    assert r.status_code == 200
+    assert hr.CFG["folders"] == [hr.MEDIA.as_posix()] and hr.CFG["video_folders"] == [clips]
+    assert c.get("/api/settings").get_json()["clips"] == ""
+
+
+def test_downloads_are_listed_in_the_terminal_with_their_path(hr, monkeypatch, capsys):
+    details = {"title": "Dune", "release_date": "2021-09-15", "poster_path": "/p.jpg", "backdrop_path": "/b.jpg", "name": "Dune",
+               "episodes": [{"episode_number": 1, "name": "Pilote", "still_path": "/e.jpg"}], "results": [{"id": 5}]}
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: details)
+    ok = types.SimpleNamespace(status_code=200, content=b"\xff\xd8\xff" + b"0" * 40)
+    monkeypatch.setattr(hr.module_of("grab").requests, "get", lambda *a, **k: ok)
+    hr.CFG["tmdb_api_key"] = "x" * 32
+    hr.run_scan()
+    out = capsys.readouterr().out
+    assert "Bibliothèque : 4 films, 1 série, 4 vidéos" in out
+    assert f"Affiche    Dune (2021)  →  {hr.CACHE / 'movie_5.jpg'}" in out
+    assert f"Fond       Dune (2021)  →  {hr.CACHE / 'movie_5_bg.jpg'}" in out
+    assert f"Épisode    Dune S01E01  →  {hr.CACHE / 'ep_5_1_1.jpg'}" in out
+    assert f"images téléchargées dans {hr.CACHE}" in out
+    hr.run_scan()                                                    # tout est déjà là : on dit où, sans rien retélécharger
+    out = capsys.readouterr().out
+    assert "→" not in out and f"aucune nouvelle image (5 déjà dans {hr.CACHE})" in out
+
+
+def test_an_emptied_cache_fills_up_again(hr, monkeypatch, capsys):
+    details = {"title": "Dune", "poster_path": "/p.jpg", "backdrop_path": "/b.jpg", "name": "Dune", "results": [{"id": 5}],
+               "episodes": [{"episode_number": 1, "name": "Pilote", "overview": "Le début", "still_path": "/e.jpg"}, {"episode_number": 2, "name": "Suite"}]}
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: details)
+    ok = types.SimpleNamespace(status_code=200, content=b"\xff\xd8\xff" + b"0" * 40)
+    monkeypatch.setattr(hr.module_of("grab").requests, "get", lambda *a, **k: ok)
+    hr.CFG["tmdb_api_key"] = "x" * 32
+    hr.run_scan()
+    names = sorted(f.name for f in hr.CACHE.glob("*.jpg"))
+    assert names == ["ep_5_1_1.jpg", "movie_5.jpg", "movie_5_bg.jpg", "tv_5.jpg", "tv_5_bg.jpg"]
+
+    def episodes():
+        with hr.db() as db:
+            return [tuple(r) for r in db.execute("SELECT episode, name, overview, still FROM episodes ORDER BY episode")]
+    before = episodes()
+    assert before == [(1, "Pilote", "Le début", "ep_5_1_1.jpg"), (2, "Suite", "", "")]
+    for f in hr.CACHE.glob("*.jpg"):
+        f.unlink()
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: (_ for _ in ()).throw(hr.requests.ConnectionError()))
+    hr.run_scan()                                                    # sans réseau : les textes restent, l'image attendra
+    assert episodes() == [(1, "Pilote", "Le début", None), (2, "Suite", "", "")]
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: details)
+    capsys.readouterr()
+    hr.run_scan()
+    out = capsys.readouterr().out
+    assert sorted(f.name for f in hr.CACHE.glob("*.jpg")) == names and len({x for x in out.splitlines() if "→" in x}) == 5
+    assert episodes() == before and movie(login(hr), "Dune")["poster"] == "movie_5.jpg"
+
+
+def test_a_failed_image_is_announced_once_per_scan(hr, monkeypatch, capsys):
+    details = {"title": "Dune", "release_date": "2021-09-15", "episodes": [], "results": [{"id": 5}]}
+    monkeypatch.setattr(hr.module_of("tmdb"), "tmdb", lambda path, **p: {**details, "poster_path": "/p.jpg" if path == "/movie/5" else None})
+    monkeypatch.setattr(hr.module_of("grab").requests, "get", lambda *a, **k: types.SimpleNamespace(status_code=404, content=b"<h1>404</h1>"))
+    hr.CFG["tmdb_api_key"] = "x" * 32
+    for _ in range(2):                                               # redemandée, et redite, au passage suivant
+        hr.run_scan()
+        assert capsys.readouterr().out.count("Échec      Affiche    Dune (2021)  (réponse 404") == 1
+
+
+def test_an_old_terminal_never_breaks_a_download(hr, monkeypatch):
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    hr.say("Épisode  →  E:\\cache")
+    assert raw.getvalue().decode("cp1252").strip() == "Épisode  ?  E:\\cache"
+    monkeypatch.setattr(sys, "stdout", None)                         # sans console (HomeReel.pyw)
+    hr.say("rien")
+
+
 def test_videos_are_never_searched_on_tmdb(hr, monkeypatch):
     seen = []
     hr.CFG["tmdb_api_key"] = "x" * 32
@@ -766,7 +905,7 @@ def test_old_broken_images_are_cleaned(hr):
     (hr.CACHE / "movie_5.jpg").write_bytes(b"<html>404</html>")
     with hr.db() as db:
         db.execute("UPDATE meta SET poster='movie_5.jpg', tmdb_id=5 WHERE key LIKE 'movie:gladiator%'")
-    hr.drop_bad_images()
+    hr.check_images()
     assert not (hr.CACHE / "movie_5.jpg").exists() and movie(login(hr), "Gladiator")["poster"] is None
 
 

@@ -101,17 +101,28 @@ static bool scanFiles() {
     for (auto& f : CFG.value("folders", json::array())) if (f.is_string()) roots.push_back(normPath(f.get<string>()));
     for (auto& f : CFG.value("video_folders", json::array())) if (f.is_string()) vids.push_back(normPath(f.get<string>()));
     std::map<string, File> found;
-    for (auto& r : roots) { if (dirExists(r)) walk(r, r, "", baseName(r), vids, found); else gone.push_back(r); }
+    auto clipRoot = [&](const string& p) -> const string* { for (auto& v : vids) if (under(p, v)) return &v; return nullptr; };   // dossier de l'onglet Vidéos : jamais des films, même s'il est dans les deux listes
+    for (auto& r : roots) { if (clipRoot(r)) continue; if (dirExists(r)) walk(r, r, "", baseName(r), vids, found); else gone.push_back(r); }
     if (STOP) return false;
     Db d; Tx tx(d); bool changed = false;
     std::map<string, Row> rows; std::map<string, string> over;
     { Q q(d, "SELECT i.id,i.path,i.key,i.size,i.mtime FROM items i LEFT JOIN meta m ON m.key=i.key WHERE COALESCE(m.kind,'')!='video'"); while (q.next()) rows[q.str(1)] = {q.num(0), q.str(1), q.str(2), q.num(3), q.real(4), !q.null(3)}; }
-    std::set<string> videoPaths;
-    { Q q(d, "SELECT i.path FROM items i JOIN meta m ON m.key=i.key WHERE m.kind='video'"); while (q.next()) videoPaths.insert(q.str(0)); }
+    std::map<string, long long> videos;
+    { Q q(d, "SELECT i.path, i.id FROM items i JOIN meta m ON m.key=i.key WHERE m.kind='video'"); while (q.next()) videos[q.str(0)] = q.num(1); }
+    for (auto it = rows.begin(); it != rows.end();) {   // pris pour des films avant que leur dossier soit réservé aux vidéos : ils changent d'onglet et gardent leur progression
+        const string* v = clipRoot(it->first);
+        if (!v) { ++it; continue; }
+        const string& p = it->first; string rel = p.substr(std::min(p.size(), v->size() + (v->back() != '\\'))), t = baseName(p), key = "video:" + sha1(p).substr(0, 16);
+        if (size_t i = t.rfind('.'); i != string::npos && i) t.resize(i);
+        for (auto& c : t) if (c == '_') c = ' ';
+        d.run("INSERT OR IGNORE INTO meta(key,kind,title,collection) VALUES(?,'video',?,?)", key, trim(t), rel.find('\\') == string::npos ? string() : rel.substr(0, rel.find('\\')));
+        d.run("UPDATE items SET key=?, season=NULL, episode=NULL WHERE id=?", key, it->second.id);
+        it = rows.erase(it); changed = true;
+    }
     { Q q(d, "SELECT path,kind FROM overrides"); while (q.next()) over[q.str(0)] = q.str(1); }
     vector<Row> lost; vector<string> fresh;
     for (auto& [p, r] : rows) if (!found.count(p)) { bool keep = false; for (auto& g : gone) keep |= under(p, g); if (!keep) lost.push_back(r); }
-    for (auto& [p, f] : found) if (!rows.count(p) && !videoPaths.count(p)) fresh.push_back(p);
+    for (auto& [p, f] : found) if (!rows.count(p) && !videos.count(p)) fresh.push_back(p);
     auto forced = [&](const string& p) { auto it = over.find(p); return it == over.end() ? string() : it->second; };
     auto add = [&](const Parsed& x) { if (x.year) d.run("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,?)", x.key, x.kind, x.title, x.year); else d.run("INSERT OR IGNORE INTO meta(key,kind,title,year) VALUES(?,?,?,NULL)", x.key, x.kind, x.title); };
     // fichiers renommés ou déplacés : même taille, puis même nom ou même date, et sans ambiguïté
@@ -139,6 +150,11 @@ static bool scanFiles() {
     }
     for (auto& r : lost) { d.run("DELETE FROM items WHERE id=?", r.id); changed = true; }
     for (auto& [p, r] : rows) if (auto it = found.find(p); it != found.end() && (!r.sized || r.size != it->second.size || std::fabs(r.mtime - it->second.mtime) > .01)) d.run("UPDATE items SET size=?, mtime=? WHERE id=?", it->second.size, it->second.mtime, r.id);
+    for (auto& [p, id] : videos) if (auto it = found.find(p); it != found.end()) {   // et dans l'autre sens : ce dossier n'est plus réservé aux vidéos
+        Parsed x = identify(it->second.rel, it->second.root, forced(p));
+        add(x); changed = true;
+        if (x.kind == "tv") d.run("UPDATE items SET key=?,season=?,episode=? WHERE id=?", x.key, x.season, x.episode, id); else d.run("UPDATE items SET key=? WHERE id=?", x.key, id);
+    }
     for (auto& p : fresh) {
         auto& f = found[p]; Parsed x = identify(f.rel, f.root, forced(p));
         add(x); changed = true;
@@ -174,7 +190,9 @@ static bool grab(const string& path, const string& name, const string& size, str
     string f = BASE + "\\cache\\" + name;
     if (!fileExists(f)) {
         Http r = httpGet(CFG.value("tmdb_images", "https://image.tmdb.org/t/p/") + size + path);
-        if (r.status != 200 || !isImage(r.body) || !writeFile(f, r.body)) return false;
+        if (r.status != 200 || !isImage(r.body)) return false;
+        static std::mutex one; std::lock_guard<std::mutex> g(one);   // deux films peuvent demander la même image au même instant
+        if (!fileExists(f) && !writeFile(f, r.body)) return false;
     }
     out = name;
     return true;
@@ -231,8 +249,22 @@ template <class F> static bool parallel(vector<Job>& jobs, const string& label, 
     if (refused) SCAN.set("Clé TMDB refusée : vérifie-la dans les réglages.");
     return !refused;
 }
+static void checkImages() {   // image effacée du cache : on l’oublie, elle sera redemandée
+    Db d; Tx t(d);
+    auto gone = [](const string& f) { return !fileExists(BASE + "\\cache\\" + f); };
+    for (string col : {"poster", "backdrop"}) {
+        vector<string> lost;
+        { Q q(d, "SELECT key," + col + " FROM meta WHERE " + col + ">''"); while (q.next()) if (gone(q.str(1))) lost.push_back(q.str(0)); }
+        for (auto& k : lost) d.run("UPDATE meta SET " + col + "=NULL WHERE key=?", k);
+    }
+    vector<std::pair<string, std::pair<int, int>>> lost;
+    { Q q(d, "SELECT key,season,episode,still FROM episodes WHERE still>''"); while (q.next()) if (gone(q.str(3))) lost.push_back({q.str(0), {(int)q.num(1), (int)q.num(2)}}); }
+    for (auto& [k, n] : lost) d.run("UPDATE episodes SET still=NULL WHERE key=? AND season=? AND episode=?", k, n.first, n.second);
+    t.commit();
+}
 static bool fetchAll(const std::function<void()>& changed) {
     if (apiKey().empty()) { SCAN.set("Clé TMDB manquante dans les réglages : pas d’affiches."); return false; }
+    checkImages();
     vector<Job> j;
     { Db d; Q q(d, "SELECT key,kind,title,year FROM meta WHERE tmdb_id IS NULL AND locked=0 AND kind IN ('movie','tv')"); while (q.next()) j.push_back({q.str(0), q.str(2), q.str(1) == "tv", (int)q.num(3), 0, false, 0}); }
     if (!parallel(j, "Affiches", changed, [](Job& x) {
@@ -250,14 +282,14 @@ static bool fetchAll(const std::function<void()>& changed) {
     { Db d; Q q(d, "SELECT key,kind,title,tmdb_id,locked FROM meta WHERE tmdb_id IS NOT NULL AND kind IN ('movie','tv') AND (orig IS NULL OR actors IS NULL OR age IS NULL OR poster IS NULL OR backdrop IS NULL)"); while (q.next()) j.push_back({q.str(0), q.str(2), q.str(1) == "tv", 0, q.num(3), q.num(4) != 0, 0}); }
     if (!parallel(j, "Mise à jour des fiches", changed, [](Job& x) { applyTmdb(x.key, x.tv, x.id, x.lock); })) return false;
     j.clear();
-    { Db d; Q q(d, "SELECT DISTINCT m.key,m.title,m.tmdb_id,i.season FROM meta m JOIN items i ON i.key=m.key WHERE m.kind='tv' AND m.tmdb_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM episodes e WHERE e.key=m.key AND e.season=i.season)"); while (q.next()) j.push_back({q.str(0), q.str(1), true, 0, q.num(2), false, (int)q.num(3)}); }
+    { Db d; Q q(d, "SELECT DISTINCT m.key,m.title,m.tmdb_id,i.season FROM meta m JOIN items i ON i.key=m.key WHERE m.kind='tv' AND m.tmdb_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM episodes e WHERE e.key=m.key AND e.season=i.season) OR EXISTS (SELECT 1 FROM episodes e WHERE e.key=m.key AND e.season=i.season AND e.still IS NULL))"); while (q.next()) j.push_back({q.str(0), q.str(1), true, 0, q.num(2), false, (int)q.num(3)}); }
     return parallel(j, "Épisodes, saison", changed, [](Job& x) {
         json r = A(tmdb("/tv/" + std::to_string(x.id) + "/season/" + std::to_string(x.season)), "episodes");
         if (!r.is_array()) return;
         vector<std::array<string, 4>> out;
-        for (auto& e : r) { string still, n = std::to_string(e.value("episode_number", 0)); grab(S(e, "still_path"), "ep_" + std::to_string(x.id) + "_" + std::to_string(x.season) + "_" + n + ".jpg", "w300", still); out.push_back({n, S(e, "name"), S(e, "overview"), still}); }
+        for (auto& e : r) { string still, n = std::to_string(e.value("episode_number", 0)); if (!grab(S(e, "still_path"), "ep_" + std::to_string(x.id) + "_" + std::to_string(x.season) + "_" + n + ".jpg", "w300", still)) still = "?"; out.push_back({n, S(e, "name"), S(e, "overview"), still}); }
         Db d; Tx t(d);
-        for (auto& e : out) d.run("INSERT OR REPLACE INTO episodes VALUES(?,?,?,?,?,?)", x.key, x.season, std::stoi(e[0]), e[1], e[2], e[3]);
+        for (auto& e : out) d.run("INSERT OR REPLACE INTO episodes VALUES(?,?,?,?,?,NULLIF(?,'?'))", x.key, x.season, std::stoi(e[0]), e[1], e[2], e[3]);
         t.commit();
     });
 }

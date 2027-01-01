@@ -8,9 +8,9 @@ from pathlib import Path
 
 from flask import abort, jsonify, request
 
-from .core import CFG, app, db, first, requests, status, under
+from .core import AGAIN, CACHE, CFG, app, db, first, is_clip, requests, say, status, under
 from .moves import adopt, find_moves, stat_of
-from .tmdbapi import apply_tmdb, backfill_meta, drop_bad_images, fetch_episodes, fetch_meta
+from .tmdbapi import DOWNLOADS, FAILED, apply_tmdb, backfill_meta, check_images, fetch_episodes, fetch_meta
 from .art import purge_art
 from .videos import scan_videos
 from .media import probe
@@ -39,23 +39,12 @@ REPORT = {"at": "", "found": 0, "errors": [], "skipped": [], "missing": []}
 
 def find_media():
     out, skipped = [], []
-    video_roots = [Path(p) for p in CFG.get("video_folders", [])]
-
-    def in_video_folder(path):
-        for root in video_roots:
-            try:
-                path.relative_to(root)
-                return True
-            except ValueError:
-                continue
-        return False
-
     for folder in CFG["folders"]:
         root = Path(folder)
-        if not root.exists():
+        if not root.exists() or is_clip(root):
             continue
         for d, dirs, files in os.walk(root):
-            dirs[:] = [name for name in dirs if not in_video_folder(Path(d) / name)]
+            dirs[:] = [name for name in dirs if not is_clip(Path(d) / name)]
             for x in list(dirs):
                 if x.upper() == "VIDEO_TS":  # DVD non converti : le film = le dossier parent
                     dirs.remove(x)
@@ -125,16 +114,18 @@ def scan_files():
     media, skipped = find_media()
     found = {p: (rel, rn) for p, rel, rn in media}
     errors = []
-    gone = [str(Path(f)) for f in CFG["folders"] if not Path(f).exists()]
+    gone = [str(Path(f)) for f in CFG["folders"] if not Path(f).exists() and not is_clip(f)]
     if not gone:
         merge_tv_keys()
     with db() as c:
         rows = {r["path"]: r for r in c.execute("""SELECT i.* FROM items i LEFT JOIN meta m ON m.key=i.key
                                                    WHERE COALESCE(m.kind, '') != 'video'""")}
+        clips = {r["path"]: r for r in c.execute("SELECT i.* FROM items i JOIN meta m ON m.key=i.key WHERE m.kind='video'")}
         known = set(rows)
         over = {r["path"]: r["kind"] for r in c.execute("SELECT * FROM overrides")}
-        lost = [rows[p] for p in known - set(found) if not any(under(p, r) for r in gone)]   # disque débranché : on garde tout
-        for old, path in find_moves(lost, [p for p in found if p not in known]):   # renommé ou déplacé : même élément
+        # disque débranché : on garde tout. Dossier réservé aux vidéos : scan_videos s'en occupe, la progression est conservée
+        lost = [rows[p] for p in known - set(found) if not is_clip(p) and not any(under(p, r) for r in gone)]
+        for old, path in find_moves(lost, [p for p in found if p not in known and p not in clips]):   # renommé ou déplacé : même élément
             try:
                 rel, rn = found[path]
                 adopt(c, old, path, identify(path, rel, rn, over.get(old["path"])))
@@ -153,7 +144,10 @@ def scan_files():
             if path in known:
                 continue
             try:
-                add_item(c, path, rel, rn, over.get(path))
+                if path in clips:   # ce dossier n'est plus réservé aux vidéos : le même élément devient un film ou un épisode
+                    adopt(c, clips[path], path, identify(path, rel, rn, over.get(path)))
+                else:
+                    add_item(c, path, rel, rn, over.get(path))
             except Exception as e:  # un fichier problématique ne bloque pas les autres
                 errors.append({"path": path, "error": f"{type(e).__name__}: {e}"})
         c.execute("DELETE FROM meta WHERE key NOT IN (SELECT key FROM items)")
@@ -174,6 +168,8 @@ def probe_all():
         ids = [r["id"] for r in c.execute("""SELECT id FROM items WHERE id NOT IN
                                   (SELECT item_id FROM item_probe WHERE data LIKE '%"v": 4%')""")]
     for n, i in enumerate(ids, 1):
+        if AGAIN.is_set():
+            return
         status["msg"] = f"Analyse des pistes {n}/{len(ids)}"
         try:
             probe(i)
@@ -182,7 +178,6 @@ def probe_all():
 
 
 LOCK = threading.Lock()
-AGAIN = threading.Event()
 
 
 def run_scan(fn=None):
@@ -199,6 +194,8 @@ def run_scan(fn=None):
     finally:
         status["running"] = False
         LOCK.release()
+    if AGAIN.is_set():   # demandé juste au moment où l'analyse finissait
+        run_scan()
 
 
 def _scan(fn):
@@ -209,16 +206,34 @@ def _scan(fn):
         else:
             scan_files()
             REPORT["missing"] = REPORT["missing"] + scan_videos()
-            drop_bad_images()
+            status["rev"] += 1   # l'interface se met à jour sans attendre les affiches
+            say("Bibliothèque : " + count_titles())
+            for f in REPORT["missing"]:
+                say(f"  Dossier introuvable (disque débranché ?) : {f}")
+            before = DOWNLOADS["images"]
+            FAILED.clear()
+            check_images()
             fetch_meta()
             backfill_meta()
             fetch_episodes()
+            new = DOWNLOADS["images"] - before
+            if AGAIN.is_set():
+                return
+            say(status["msg"] if status["msg"].startswith("Clé") else f"Terminé : {new} image{'s' * (new > 1)} téléchargée{'s' * (new > 1)} dans {CACHE}" if new
+                else f"Terminé : aucune nouvelle image ({sum(1 for _ in CACHE.glob('*.jpg'))} déjà dans {CACHE})")
             probe_all()
         if not status["msg"].startswith("Clé"):
             status["msg"] = "Terminé."
     except Exception as e:
         status["msg"] = f"Erreur de scan : {e}"
+        say(status["msg"])
         REPORT["errors"].append({"path": "", "error": f"{type(e).__name__}: {e}"})
+
+
+def count_titles():
+    with db() as c:
+        n = dict(c.execute("SELECT m.kind, COUNT(DISTINCT m.key) FROM meta m JOIN items i ON i.key=m.key GROUP BY m.kind").fetchall())
+    return ", ".join(f"{n.get(k, 0)} {word}{'s' * (n.get(k, 0) > 1)}" for k, word in (("movie", "film"), ("tv", "série"), ("video", "vidéo")))
 
 
 @app.post("/api/fix")

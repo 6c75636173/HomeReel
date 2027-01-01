@@ -1,5 +1,6 @@
 """Page Réglages : tout config.json, sans l'éditer à la main (depuis le PC qui héberge HomeReel)."""
 import os
+import re
 import shutil
 import string
 import sys
@@ -9,11 +10,29 @@ from pathlib import Path
 from flask import jsonify, request
 
 from . import core, tmdbapi, watcher
-from .core import CFG, app, requests, save_cfg
+from .core import CFG, app, is_clip, requests, save_cfg, under
 from .hls import ENCODERS, encoder
 from .scan import run_scan
 
 SECRETS = ("tmdb_api_key", "opensubtitles_key")
+CLIPS = re.compile(r"(mes[ _-])?(vid[eé]os?|clips?)", re.I)
+CINEMA = re.compile(r"(mes[ _-])?(films?|movies?|cin[eé]ma|s[eé]ries?([ _-]tv)?|tv([ _-]shows?)?|shows?|anim[eé]s?|dessins[ _-]anim[eé]s|documentaires?)", re.I)
+
+
+def clips_in_films():
+    """Un dossier « Videos » analysé comme des films : ses clips prendraient l'affiche des films du même nom.
+    Renvoie son chemin, pour proposer de le réserver à l'onglet Vidéos. Un dossier qui contient lui-même des films n'est pas concerné."""
+    def subs(p):
+        try:
+            with os.scandir(p) as l:
+                return [Path(x.path) for x in l if x.is_dir()]
+        except OSError:
+            return []
+    for f in CFG["folders"]:
+        for p in (Path(f), *subs(Path(f))):
+            if CLIPS.fullmatch(p.name) and not is_clip(p) and not any(CINEMA.fullmatch(x.name) for x in subs(p)):
+                return p.as_posix()
+    return ""
 
 
 @app.get("/api/settings")
@@ -22,7 +41,7 @@ def settings_get():
     key = CFG.get("tmdb_api_key", "")
     return jsonify(**out, has_tmdb=bool(key) and not key.startswith("COLLE"), has_subs=bool(CFG.get("opensubtitles_key")), error=core.CFG_ERROR,
                    ffmpeg=bool(shutil.which("ffmpeg") and shutil.which("ffprobe")), using=encoder(),
-                   absent=[f for f in [*CFG["folders"], *CFG["video_folders"]] if not Path(f).is_dir()])
+                   absent=[f for f in [*CFG["folders"], *CFG["video_folders"]] if not Path(f).is_dir()], clips=clips_in_films())
 
 
 def clean(d):
@@ -33,6 +52,9 @@ def clean(d):
             if not isinstance(d[k], list):
                 return None, "Liste de dossiers invalide."
             out[k] = list(dict.fromkeys(str(Path(str(f).strip())).replace("\\", "/") for f in d[k] if str(f).strip()))
+    if "folders" in out or "video_folders" in out:   # un dossier de vidéos n'est jamais aussi un dossier de films
+        clips = out.get("video_folders", CFG["video_folders"])
+        out["folders"] = [f for f in out.get("folders", CFG["folders"]) if not any(under(f, v) for v in clips)]
     for k, lo, hi in (("port", 1, 65535), ("backups_keep", 1, 100), ("max_transcodes", 1, 10)):
         if k in d:
             try:

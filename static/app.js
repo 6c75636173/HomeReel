@@ -69,6 +69,7 @@ async function startApp(me) {
   await load();
   if (deep) { openKey(deep); deep = ''; }
   poll();
+  askClips().catch(() => {});   // serveur arrêté : tant pis, la question reviendra
 }
 
 /* ================= Chargement et état du scan ================= */
@@ -84,19 +85,22 @@ function setStatus(s) {
   $('#st').textContent = s.msg; $('#menu-status').textContent = s.msg;
   $('#scanbar').hidden = !s.running && !/erreur|manquante|refus/i.test(s.msg || '');
 }
-let pollTick = 0, polling = false;
+let pollTick = 0, polling = false, rev = null;
 async function poll() {
   if (polling) return;
   polling = true;
   try {
+    let moved = false;
     for (;;) {
       const s = await J('/api/status');
       setStatus(s);
+      moved = rev !== null && s.rev !== rev;   // des titres sont arrivés ou partis : on l'affiche tout de suite
+      rev = s.rev;
       if (!s.running) break;
-      if (pollTick++ % 8 === 7) await load();
+      if (pollTick++ % 8 === 7 || moved) await load();
       await new Promise(r => setTimeout(r, 1500));
     }
-    if (pollTick) await load();
+    if (pollTick || moved) await load();
   } catch (e) { /* serveur arrêté ou déconnexion : on réessaiera */ }
   pollTick = 0; polling = false;
 }

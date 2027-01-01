@@ -5,7 +5,7 @@ import webbrowser
 from pathlib import Path
 
 from homereel.backup import restore
-from homereel.core import CFG, init
+from homereel.core import CFG, init, is_clip
 from homereel.profiles import reset_pin
 from homereel.server import serve, start
 
@@ -22,6 +22,8 @@ def main():
     print(f"HomeReel : http://127.0.0.1:{port}  (Ctrl+C pour arrêter)")
     if host != "127.0.0.1":
         print("HomeReel est ouvert au réseau local : donne un code à tes profils.")
+    print("Films et séries :", ", ".join(f for f in CFG["folders"] if not is_clip(f)) or "aucun dossier")
+    print("Vidéos          :", ", ".join(CFG["video_folders"]) or "aucun dossier")
     start()
     if CFG.get("open_browser", True):
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()

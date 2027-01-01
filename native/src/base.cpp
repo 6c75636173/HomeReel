@@ -162,6 +162,13 @@ vector<Entry> listDir(const string& p) {
 
 // ---------- codes ----------
 static string hex(const unsigned char* b, int n) { string r; char t[3]; for (int i = 0; i < n; i++) { snprintf(t, 3, "%02x", b[i]); r += t; } return r; }
+string sha1(const string& s) {
+    BCRYPT_ALG_HANDLE a; BCRYPT_HASH_HANDLE h; unsigned char out[20]{};
+    if (BCryptOpenAlgorithmProvider(&a, BCRYPT_SHA1_ALGORITHM, nullptr, 0)) return "";
+    if (!BCryptCreateHash(a, &h, nullptr, 0, nullptr, 0, 0)) { BCryptHashData(h, (PUCHAR)s.data(), (ULONG)s.size(), 0); BCryptFinishHash(h, out, 20, 0); BCryptDestroyHash(h); }
+    BCryptCloseAlgorithmProvider(a, 0);
+    return hex(out, 20);
+}
 string pbkdf2(const string& pin, const string& salt) {
     BCRYPT_ALG_HANDLE a; unsigned char out[32]{};
     if (BCryptOpenAlgorithmProvider(&a, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG)) return "";

@@ -84,6 +84,7 @@ function goBack() {
   else if (POPS.some(s => !$(s).hidden)) closePops();
   else if (Player.on) Player.back();
   else if (!$('#ov').hidden) closeP();
+  else if (badge) closeSaga();
   else return false;
   return true;
 }

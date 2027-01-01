@@ -152,15 +152,10 @@ void App::scrollBar(Scroll& c, float top) {
 // ---------- accueil ----------
 static bool has(const vector<string>& v, const string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
 static vector<string> groups(const Title& t) { auto v = t.badges; if (!t.collection.empty() && !has(v, t.collection)) v.push_back(t.collection); return v; }
-static vector<TitleP> shuffled(vector<TitleP> v, unsigned salt) {   // tirage qui change chaque jour, pas à chaque affichage
-    unsigned x = (unsigned)(time(nullptr) / 86400) * 31 + salt * 977 + 1;
-    for (int i = (int)v.size() - 1; i > 0; i--) { x = x * 1103515245 + 12345; std::swap(v[i], v[(x >> 16) % (i + 1)]); }
-    return v;
-}
 void App::setTab(bool tv) { shows = tv; query.set(""); field = nullptr; badge.clear(); genre.clear(); sc[HOME] = {}; dirty = true; }
 void App::setSort(int n) { sort = n; CFG["natif_tri"] = n; saveCfg(); dirty = true; }
 void App::rebuild() {
-    dirty = false; list.clear(); rows.clear();
+    dirty = false; list.clear(); sagas.clear();
     string q = norm(query.get()); auto all = shows ? m.shows : m.movies; auto words = split(q, " ");
     if (!q.empty()) { auto& o = shows ? m.movies : m.shows; all.insert(all.end(), o.begin(), o.end()); }   // la recherche regarde les films et les séries
     for (auto& t : all) {
@@ -175,19 +170,22 @@ void App::rebuild() {
     if (sort == 1) std::stable_sort(list.begin(), list.end(), [](auto& a, auto& b) { return a->added > b->added; });
     if (sort == 2) std::stable_sort(list.begin(), list.end(), [](auto& a, auto& b) { return a->year > b->year; });
     if (sort == 3) std::stable_sort(list.begin(), list.end(), [](auto& a, auto& b) { return a->vote > b->vote; });
-    if (!q.empty() || !badge.empty() || !genre.empty() || unseen || mine) return;
-    if (m.cont.size() > 1) { Rail r{"cont", "Aussi en cours", {}, {}, {}, 1}; for (int i = 1; i < (int)m.cont.size(); i++) r.cont.push_back(i); rows.push_back(r); }
-    if (all.size() < 13) return;
-    auto rec = all; std::stable_sort(rec.begin(), rec.end(), [](auto& a, auto& b) { return a->added > b->added; }); rec.resize(std::min<size_t>(18, rec.size()));
-    rows.push_back({"new", "Ajouts récents", rec, {}, {}, 0});
-    vector<TitleP> ton; for (auto& t : all) { bool busy = false; for (auto& c : m.cont) busy |= c.t == t; if (!t->seen && !busy && (shows || t->runtime <= 135) && (t->vote == 0 || t->vote >= 6.3)) ton.push_back(t); }
-    if (ton.size() > 5) { ton = shuffled(ton, 1); ton.resize(std::min<size_t>(12, ton.size())); rows.push_back({"ton", shows ? "À commencer" : "À regarder ce soir", ton, {}, {}, 0}); }
-    std::map<string, vector<TitleP>> g, ge;
-    for (auto& t : all) { for (auto& x : groups(*t)) g[x].push_back(t); for (auto& x : split(t->genres, ", ")) ge[x].push_back(t); }
-    auto top = [](auto& mp, size_t min, size_t n) { vector<std::pair<string, vector<TitleP>>> v; for (auto& [k, l] : mp) if (l.size() >= min) v.push_back({k, l}); std::stable_sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.size() > b.second.size(); }); if (v.size() > n) v.resize(n); return v; };
-    if (auto v = top(g, 2, 16); v.size() > 2) { Rail r{"saga", "Sagas et badges", {}, {}, {}, 2}; for (auto& [k, l] : v) { TitleP c = l[0]; for (auto& t : l) if (!t->backdrop.empty()) { c = t; break; } r.t.push_back(c); r.tags.push_back(k + "\n" + plural((int)l.size(), "titre")); } rows.push_back(r); }
-    unsigned salt = 2; for (auto& [k, l] : top(ge, 8, 4)) { auto v = shuffled(l, salt++); v.resize(std::min<size_t>(16, v.size())); rows.push_back({"g-" + k, k, v, {}, {}, 0}); }
+    auto older = [](auto& a, auto& b) { return (a->year ? a->year : 9999) < (b->year ? b->year : 9999); };
+    if (!sort && !badge.empty()) std::stable_sort(list.begin(), list.end(), older);   // une saga se lit dans l'ordre de sortie
+    if (!badge.empty() || !genre.empty() || unseen || mine) return;
+    std::map<string, vector<TitleP>> g; std::set<string> own;
+    for (auto& t : all) { for (auto& x : groups(*t)) g[x].push_back(t); own.insert(t->badges.begin(), t->badges.end()); }
+    for (auto& [k, l] : g) {   // toutes les sagas, sous la grille ; leurs titres restent aussi un par un parmi les autres
+        bool ok = l.size() > 1 || own.count(k); string n = norm(k);
+        for (auto& w : words) ok &= n.find(w) != string::npos;
+        if (!ok) continue;
+        std::stable_sort(l.begin(), l.end(), older); TitleP c = l[0]; for (auto& t : l) if (!t->backdrop.empty()) { c = t; break; }
+        sagas.push_back({k, (int)l.size(), c});
+    }
+    std::sort(sagas.begin(), sagas.end(), [](auto& a, auto& b) { return compareNoCase(a.name, b.name) < 0; });
 }
+void App::openSaga(const string& name) { sagaFrom = sc[HOME].cur; badge = name; sc[HOME] = {}; dirty = true; }
+void App::closeSaga() { badge.clear(); dirty = true; sc[HOME] = {sagaFrom, sagaFrom, sagaFrom}; }   // retour à la même place
 static string epLine(const Episode& e) { return "Saison " + std::to_string(e.season) + " · Épisode " + std::to_string(e.number) + (e.name.empty() ? "" : " — " + e.name); }
 void App::home() {
     if (dirty) rebuild();
@@ -211,38 +209,38 @@ void App::home() {
         }
         y += h + 6;
     } else y += 14;
-    if (calm) for (auto& r : rows) {
-        bool big = r.kind > 0; float w = big ? clampf(s.W * .22f, 220, 320) : clampf(s.W * .105f, 122, 168), h = big ? w * 9 / 16 : w * 1.5f, gap = 14; size_t n = r.kind == 1 ? r.cont.size() : r.t.size();
+    if (calm && m.cont.size() > 1) {
+        float w = clampf(s.W * .22f, 220, 320), h = w * 9 / 16, gap = 14; size_t n = m.cont.size() - 1;
         Rect zone{0, y + 40, s.W, h + 20};
         if (zone.b() > -200 && y < s.H + 200) {
-            s.g.text(r.name, {pad, y + 8, full, 28}, {18, 700, true}, T().ink);
-            auto& k = rails[r.id]; k.max = std::max(0.f, n * (w + gap) - gap - full); apply(k);
+            s.g.text("Aussi en cours", {pad, y + 8, full, 28}, {18, 700, true}, T().ink);
+            auto& k = rails["cont"]; k.max = std::max(0.f, n * (w + gap) - gap - full); apply(k);
             for (size_t i = 0; i < n; i++) {
                 Rect q{pad + i * (w + gap) - k.cur, y + 44, w, h};
                 if (q.r() < -w || q.x > s.W + w) continue;
-                string id = "r:" + r.id + ":" + std::to_string(i);
-                if (r.kind == 0) card(id, r.t[i], q);
-                else if (r.kind == 1) { auto x = m.cont[r.cont[i]]; const Episode* e = x.ep >= 0 ? &x.t->eps[x.ep] : nullptr; string img = e && !e->still.empty() ? e->still : !x.t->backdrop.empty() ? x.t->backdrop : x.t->poster; wide(id, img, x.t->title, e ? (x.next ? "À suivre · " : "") + epLine(*e) : "", x.next || x.dur <= 0 ? 0 : (int)(x.pos / x.dur * 100), q, [=, this] { start(x.t, x.ep, x.id); }, [=, this] { titleMenu(x.t, s.mx, s.my); }); }
-                else { auto v = split(r.tags[i], "\n"); wide(id, r.t[i]->backdrop.empty() ? r.t[i]->poster : r.t[i]->backdrop, v[0], v[1], 0, q, [=, this] { badge = v[0]; sc[HOME] = {}; dirty = true; }, nullptr); }
+                auto x = m.cont[i + 1]; const Episode* e = x.ep >= 0 ? &x.t->eps[x.ep] : nullptr; string img = e && !e->still.empty() ? e->still : !x.t->backdrop.empty() ? x.t->backdrop : x.t->poster;
+                wide("r:cont:" + std::to_string(i), img, x.t->title, e ? (x.next ? "À suivre · " : "") + epLine(*e) : "", x.next || x.dur <= 0 ? 0 : (int)(x.pos / x.dur * 100), q, [=, this] { start(x.t, x.ep, x.id); }, [=, this] { titleMenu(x.t, s.mx, s.my); });
             }
             if (zone.has(s.mx, s.my) && !s.keys) {
-                auto step = [this, id = r.id, full](float d) { rails[id].to += d * full * .8f; };
-                if (k.to > 1) round(s, "a:l:" + r.id, "back", 6, y + 44 + h / 2 - 22, 44, [=] { step(-1); }, Col(0xffffff));
-                if (k.to < k.max - 1) round(s, "a:r:" + r.id, "fwd", s.W - 60, y + 44 + h / 2 - 22, 44, [=] { step(1); }, Col(0xffffff));
+                auto step = [this, full](float d) { rails["cont"].to += d * full * .8f; };
+                if (k.to > 1) round(s, "a:l", "back", 6, y + 44 + h / 2 - 22, 44, [=] { step(-1); }, Col(0xffffff));
+                if (k.to < k.max - 1) round(s, "a:r", "fwd", s.W - 60, y + 44 + h / 2 - 22, 44, [=] { step(1); }, Col(0xffffff));
             }
         }
         y += h + 74;
     }
     bool any = !(m.movies.empty() && m.shows.empty());
     if (any) {
-        string t = !query.text.empty() ? "Résultats" : !badge.empty() ? badge : !genre.empty() ? genre : shows ? "Toutes les séries" : "Tous les films"; Font f{20, 700, true}; float w = s.g.measure(t, f).w;
-        s.g.text(t, {pad, y + 8, full, 30}, f, T().ink); s.g.text(std::to_string(list.size()), {pad + w + 10, y + 13, 90, 22}, {14}, T().dim);
-        float x = pad + w + 60;
-        if (!badge.empty()) x += chip("clr-b", badge + "  ×", x, y + 7, true, [this] { badge.clear(); dirty = true; }) + 8;
+        float x = pad;
+        if (!badge.empty()) x += button(s, "saga-back", shows ? "Toutes les séries" : "Tous les films", "back", x, y + 3, 0, [this] { closeSaga(); }) + 16;
+        string t = !badge.empty() ? badge : !query.text.empty() ? "Résultats" : !genre.empty() ? genre : shows ? "Toutes les séries" : "Tous les films"; Font f{20, 700, true}; float w = s.g.measure(t, f).w;
+        float ty = badge.empty() ? 8 : 11;   // centré sur le bouton de retour
+        s.g.text(t, {x, y + ty, full, 30}, f, T().ink); s.g.text(std::to_string(list.size()), {x + w + 10, y + ty + 5, 90, 22}, {14}, T().dim);
+        x += w + 60;
         if (!genre.empty()) x += chip("clr-g", genre + "  ×", x, y + 7, true, [this] { genre.clear(); dirty = true; }) + 8;
         if (unseen) x += chip("clr-u", "Non vus  ×", x, y + 7, true, [this] { unseen = false; dirty = true; }) + 8;
         if (mine) x += chip("clr-m", "Dans ma langue  ×", x, y + 7, true, [this] { mine = false; dirty = true; }) + 8;
-        y += 52;
+        y += badge.empty() ? 52 : 62;
     }
     if (list.empty()) {
         if (any) { s.g.text(shows && m.shows.empty() ? "Aucune série pour l’instant." : !shows && m.movies.empty() ? "Aucun film pour l’instant." : "Aucun résultat.", {pad, y + 10, full, 30}, {16}, T().dim); y += 60; }
@@ -257,7 +255,20 @@ void App::home() {
     int total = ((int)list.size() + n - 1) / n;
     int a = std::max(0, (int)((-y - 300) / (h + gap))), b = std::min(total, (int)((s.H + 300 - y) / (h + gap)) + 1);   // seules les lignes visibles sont dessinées
     for (int row = a; row < b; row++) for (int i = 0; i < n && row * n + i < (int)list.size(); i++) card("g:" + list[row * n + i]->key, list[row * n + i], {pad + i * (w + gap), y + row * (h + gap), w, h});
-    y += total * (h + gap) + 30;
+    y += total * (h + gap) + 14;
+    if (!sagas.empty()) {   // une séparation discrète, puis toutes les sagas
+        Font f{14, 600}; string num = std::to_string(sagas.size()); float a1 = s.g.measure("Sagas", f).w + 8, a2 = s.g.measure(num, {13}).w + 14;
+        s.g.text("Sagas", {pad, y, 200, 20}, f, T().dim); s.g.text(num, {pad + a1, y + 1, 60, 20}, {13}, T().dim.op(.8f)); s.g.fill({pad + a1 + a2, y + 10, std::max(0.f, full - a1 - a2), 1}, T().line);
+        y += 34;
+        int k = std::max(1, (int)((full + gap) / (clampf(s.W * .22f, 210, 300) + gap))); float sw = (full - gap * (k - 1)) / k, sh = sw * 9 / 16; int lines = ((int)sagas.size() + k - 1) / k;
+        for (int i = std::max(0, (int)((-y - 300) / (sh + gap))) * k; i < (int)sagas.size(); i++) {
+            float top = y + i / k * (sh + gap); if (top > s.H + 300) break;
+            auto& q = sagas[i]; string name = q.name;
+            wide("s:" + name, q.cover->backdrop.empty() ? q.cover->poster : q.cover->backdrop, name, plural(q.n, !query.text.empty() ? "titre" : shows ? "série" : "film"), 0, {pad + i % k * (sw + gap), top, sw, sh}, [=, this] { openSaga(name); }, nullptr);
+        }
+        y += lines * (sh + gap) + 14;
+    }
+    y += 16;
     c.max = std::max(0.f, y + c.cur - s.H);
     scrollBar(c, HEAD);
 }
@@ -352,7 +363,7 @@ void App::detail() {
     auto flow = [&](vector<string> names, const string& pre, std::function<void(string)> f, bool on) { float fx = x0; for (auto& n : names) { float cw = s.g.measure(n, {13.5f}).w + 26; if (fx > x0 && fx + cw > x0 + w) { fx = x0; ty += 38; } fx += chip(pre + n, n, fx, ty, on, [=] { f(n); }) + 8; } if (!names.empty()) ty += 44; };
     auto act = split(t->actors, ", "); if (act.size() > 10) act.resize(10);
     flow(act, "act:", [this](string n) { shows = cur->tv; badge.clear(); genre.clear(); unseen = mine = false; query.set(n); sc[HOME] = {}; dirty = true; go(HOME); }, false);
-    { float fx = x0; for (auto& n : groups(*t)) { bool own = has(t->badges, n); fx += chip("bdg:" + n, n, fx, ty, own, [=, this] { vector<MenuItem> v{{"Voir les titres", [=, this] { shows = cur->tv; query.set(""); badge = n; sc[HOME] = {}; dirty = true; go(HOME); }}}; if (own && m.admin()) v.push_back({"Retirer ce badge", [=, this] { m.removeBadge(t->key, n); reload(); }}); popup(s.mx, s.my, v); }) + 8; } if (fx > x0) ty += 44; }
+    { float fx = x0; for (auto& n : groups(*t)) { bool own = has(t->badges, n); fx += chip("bdg:" + n, n, fx, ty, own, [=, this] { vector<MenuItem> v{{"Voir les titres", [=, this] { shows = cur->tv; query.set(""); genre.clear(); unseen = mine = false; openSaga(n); go(HOME); }}}; if (own && m.admin()) v.push_back({"Retirer ce badge", [=, this] { m.removeBadge(t->key, n); reload(); }}); popup(s.mx, s.my, v); }) + 8; } if (fx > x0) ty += 44; }
     y = std::max(ty, s.W < 760 ? 0.f : top + ph + 20); float L = pad, FW = s.W - 2 * pad;
     if (t->tv) {
         vector<int> ss; for (auto& e : t->eps) if (ss.empty() || ss.back() != e.season) ss.push_back(e.season);
@@ -389,18 +400,41 @@ void App::fix(const TitleP& t) {
 }
 
 // ---------- réglages ----------
-void App::openSettings() { folders.clear(); for (auto& f : CFG.value("folders", json::array())) if (f.is_string()) folders.push_back(f.get<string>()); setKey.id = "key"; setKey.secret = true; setKey.set(""); string k = CFG.value("tmdb_api_key", ""); setKey.hint = k.empty() || starts(k, "COLLE") ? "Colle ta clé ici" : "Clé enregistrée. Colle-en une autre pour la changer."; note.clear(); sc[SETTINGS] = {}; go(SETTINGS); }
+void App::openSettings() {
+    auto read = [](const char* k) { vector<string> v; for (auto& f : CFG.value(k, json::array())) if (f.is_string()) v.push_back(f.get<string>()); return v; };
+    clips = read("video_folders"); folders.clear();
+    for (auto& f : read("folders")) { bool clip = false; for (auto& q : clips) clip |= under(f, q); if (!clip) folders.push_back(f); }
+    setKey.id = "key"; setKey.secret = true; setKey.set(""); string k = CFG.value("tmdb_api_key", ""); setKey.hint = k.empty() || starts(k, "COLLE") ? "Colle ta clé ici" : "Clé enregistrée. Colle-en une autre pour la changer.";
+    note.clear(); sc[SETTINGS] = {}; go(SETTINGS);
+}
+void App::saveFolders() { CFG["folders"] = folders; CFG["video_folders"] = clips; saveCfg(); startScan([this] { ui([this] { reload(); }); }); }
+void App::addFolder(bool clip) {   // un dossier de vidéos n'est jamais aussi un dossier de films : le mettre dans une liste le retire de l'autre
+    string f = chooseFolder ? chooseFolder() : ""; if (f.empty()) return;
+    f = normPath(f);
+    for (auto& q : clips) if (under(f, q)) { toast(clip ? "Ce dossier est déjà dans la liste." : "Ce dossier est réservé aux vidéos : retire-le d’abord de cette liste."); return; }
+    if (!clip) for (auto& q : folders) if (lower(normPath(q)) == lower(f)) { toast("Ce dossier est déjà dans la liste."); return; }
+    size_t n = folders.size();
+    if (clip) folders.erase(std::remove_if(folders.begin(), folders.end(), [&](auto& q) { return under(q, f); }), folders.end());
+    toast(folders.size() < n ? "Ce dossier n’apparaîtra plus dans Films ni dans Séries." : "Analyse du dossier en cours.");
+    for (auto& ch : f) if (ch == '\\') ch = '/';
+    (clip ? clips : folders).push_back(f); saveFolders();
+}
 void App::settings() {
     auto& c = sc[SETTINGS]; apply(c); float w = std::min(820.f, s.W - 48), x = (s.W - w) / 2, y = HEAD + 24 - c.cur;
     s.g.text("Réglages", {x, y, w, 50}, {34, 800, true}, T().ink); y += 62;
     auto sec = [&](const string& t, const string& d) { s.g.text(t, {x, y, w, 28}, {19, 700, true}, T().ink); y += 28; if (!d.empty()) y += s.g.text(d, {x, y, w, 60}, {14, 400, false, 3}, T().dim); y += 12; };
     if (m.admin()) {
         sec("Films et séries", "HomeReel reconnaît les films et les séries d’après les noms de fichiers.");
-        for (size_t i = 0; i < folders.size(); i++) {
-            Rect r{x, y, w, 46}; s.g.fill(r, T().panel, T().rad); s.g.icon("folder", {x + 14, y + 13, 20, 20}, T().dim); s.g.text(folders[i], {x + 46, y + 12.5f, w - 200, 24}, {15}, T().ink); if (!dirExists(normPath(folders[i]))) s.g.text("introuvable", {r.r() - 160, y + 13, 100, 22}, {13, 400, false, 1, 2}, T().accent);
-            round(s, "fdel" + std::to_string(i), "close", r.r() - 44, y + 5, 36, [=, this] { folders.erase(folders.begin() + i); CFG["folders"] = folders; saveCfg(); startScan([this] { ui([this] { reload(); }); }); }, T().dim, false); y += 52;
-        }
-        button(s, "fadd", "Ajouter un dossier", "plus", x, y, folders.empty() ? 1 : 0, [this] { string f = chooseFolder ? chooseFolder() : ""; if (f.empty()) return; f = normPath(f); for (auto& q : folders) if (lower(normPath(q)) == lower(f)) { toast("Ce dossier est déjà dans la liste."); return; } for (auto& ch : f) if (ch == '\\') ch = '/'; folders.push_back(f); CFG["folders"] = folders; saveCfg(); startScan([this] { ui([this] { reload(); }); }); toast("Analyse du dossier en cours."); }); y += 74;
+        auto rows = [&](bool clip) {
+            auto& l = clip ? clips : folders; string id = clip ? "vdel" : "fdel";
+            for (size_t i = 0; i < l.size(); i++) {
+                Rect r{x, y, w, 46}; s.g.fill(r, T().panel, T().rad); s.g.icon("folder", {x + 14, y + 13, 20, 20}, T().dim); s.g.text(l[i], {x + 46, y + 12.5f, w - 200, 24}, {15}, T().ink); if (!dirExists(normPath(l[i]))) s.g.text("introuvable", {r.r() - 160, y + 13, 100, 22}, {13, 400, false, 1, 2}, T().accent);
+                round(s, id + std::to_string(i), "close", r.r() - 44, y + 5, 36, [=, this] { auto& v = clip ? clips : folders; v.erase(v.begin() + i); saveFolders(); }, T().dim, false); y += 52;
+            }
+        };
+        rows(false); button(s, "fadd", "Ajouter un dossier", "plus", x, y, folders.empty() ? 1 : 0, [this] { addFolder(false); }); y += 74;
+        sec("Vidéos personnelles", "Ces dossiers n’apparaissent ni dans Films ni dans Séries. Leurs vidéos se regardent dans la version Python.");
+        rows(true); button(s, "vadd", "Ajouter un dossier", "plus", x, y, 0, [this] { addFolder(true); }); y += 74;
         sec("Affiches et résumés", "Clé gratuite sur themoviedb.org : Paramètres, puis API.");
         input(setKey, {x, y, w - 130, 42}); setKey.enter = [this] { string k = trim(setKey.get()); note = "Essai de la clé…"; std::thread([=, this] { string e = tmdbTest(k); ui([=, this] { note = e.empty() ? "La clé fonctionne : elle est enregistrée." : e; if (e.empty()) { CFG["tmdb_api_key"] = k; saveCfg(); setKey.set(""); setKey.hint = "Clé enregistrée. Colle-en une autre pour la changer."; startScan([this] { ui([this] { reload(); }); }); } }); }).detach(); };
         button(s, "ktest", "Enregistrer", "", x + w - 118, y + 1, 0, [this] { setKey.enter(); }); y += 50; s.g.text(note, {x, y, w, 24}, {14}, T().accent); y += 40;
@@ -409,7 +443,7 @@ void App::settings() {
     { float cx = x; for (auto l : {"fre", "eng", "spa", "ger", "ita", "jpn", "por"}) cx += chip(string("lang") + l, langName(l), cx, y, m.me.lang == l, [=, this] { m.setLang(l); }) + 8; } y += 58;
     sec("Thème", "");
     for (size_t i = 0; i < THEMES.size(); i++) { float bw = (w - 36) / 4; Rect r{x + i * (bw + 12), y, bw, 92}; auto& q = THEMES[i]; string id = "th" + std::to_string(i); float a = s.anim("b:" + id, s.hot(id) || theme == (int)i ? 1.f : 0.f); s.g.fill(r, q.bg, q.rad); s.g.fill({r.x + 14, r.y + 14, 30, 38}, q.accent, 4); s.g.fill({r.x + 50, r.y + 14, 30, 38}, q.raised, 4); s.g.stroke(r, mix(T().line, T().accent, a), q.rad, theme == (int)i ? 2.5f : 1); s.g.text(q.name, {r.x + 14, r.y + 61, bw - 20, 22}, {13.5f, 600}, q.ink); s.zone(id, r, [=, this] { theme = (int)i; GS.titleFont = T().title; CFG["natif_theme"] = T().id; saveCfg(); s.g.attach(s.g.rt); PostMessageW(win, WM_APP + 9, 0, 0); }); } y += 116;
-    PROCESS_MEMORY_COUNTERS_EX pm{}; GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof pm); char b[160]; snprintf(b, 160, "HomeReel 4.0 · mémoire utilisée : %d Mo, dont %d Mo d’images", (int)((pm.PrivateUsage ? pm.PrivateUsage : pm.WorkingSetSize) >> 20), (int)(IMG.bytes >> 20)); s.g.text(b, {x, y, w, 22}, {13}, T().dim); y += 24;
+    PROCESS_MEMORY_COUNTERS_EX pm{}; GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof pm); char b[160]; snprintf(b, 160, "HomeReel 4.2 · mémoire utilisée : %d Mo, dont %d Mo d’images", (int)((pm.PrivateUsage ? pm.PrivateUsage : pm.WorkingSetSize) >> 20), (int)(IMG.bytes >> 20)); s.g.text(b, {x, y, w, 22}, {13}, T().dim); y += 24;
     s.g.text("Données : " + BASE, {x, y, w, 22}, {13}, T().dim); y += 50;
     c.max = std::max(0.f, y + c.cur - s.H); scrollBar(c, HEAD);
 }
@@ -509,7 +543,7 @@ void App::wheel(float d, bool side) {
 }
 void App::back() {
     if (!menu.empty()) menu.clear(); else if (dlg.on) { dlg.on = false; field = nullptr; } else if (field && field == &query && !query.text.empty()) { query.set(""); query.change(); } else if (field) field = nullptr;
-    else if (view == DETAIL || (view == SETTINGS)) go(HOME); else if (view == HOME && (!badge.empty() || !genre.empty() || !query.text.empty())) { badge.clear(); genre.clear(); query.set(""); dirty = true; }
+    else if (view == DETAIL || (view == SETTINGS)) go(HOME); else if (view == HOME && !badge.empty()) closeSaga(); else if (view == HOME && (!genre.empty() || !query.text.empty())) { genre.clear(); query.set(""); dirty = true; }
     redraw();
 }
 void App::chr(wchar_t c) {

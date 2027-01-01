@@ -1,4 +1,4 @@
-/* Bibliothèque : état, accueil en rangées, grille, filtres. */
+/* Bibliothèque : état, grille complète, sagas, filtres. */
 'use strict';
 
 let lib = { movies: [], shows: [], cont: [], videos: [], cats: [] }, ready = false, tab = 'movies', idx = {}, ME = { local: false, lang: 'fre', role: 'user' }, badge = '', vcat = null;
@@ -42,26 +42,29 @@ function render() {
   if (!ready || parked !== null) return;
   $('#q').placeholder = tab === 'videos' ? 'Rechercher une vidéo…' : 'Rechercher un titre, un acteur, une saga…';
   if (tab === 'videos') { renderVideos(); return; }
-  $('#vbar').hidden = true; $('#grid').className = 'grid';
+  $('#grid').className = 'grid';
   const q = $('#q').value.trim(), all = lib[tab];
   const gs = $('#genre'), cur = gs.value;
   const genres = [...new Set(all.flatMap(i => (i.genres || '').split(', ').filter(Boolean)))].sort();
   gs.replaceChildren(h('option', { value: '' }, 'Tous les genres'), ...genres.map(x => h('option', { value: x }, x)));
   gs.value = genres.includes(cur) ? cur : '';
   $('#filters-dot').hidden = !filtersActive();
+  const order = badge && $('#sort').value === 'az' ? (x, y) => (x.year || 9999) - (y.year || 9999) || SORTS.az(x, y) : SORTS[$('#sort').value];   // une saga se lit dans l'ordre de sortie
   const list = all.filter(i => match(i, q)
     && (!badge || groupsOf(i).has(badge))
     && (!gs.value || (i.genres || '').split(', ').includes(gs.value))
     && (!$('#uf').checked || !watched(i))
-    && (!$('#lf').checked || (i.langs || []).includes(ME.lang))).sort(SORTS[$('#sort').value]);
+    && (!$('#lf').checked || (i.langs || []).includes(ME.lang))).sort(order);
   const browsing = !q && !filtersActive() && !badge;
   renderHero(browsing);
-  renderRails(browsing, all);
-  renderChips(all);
+  renderCont(browsing);
   renderBulk(q, list);
+  renderSaga(list.length);
+  renderSagas(badge || filtersActive() ? [] : sagasOf(all).filter(([n]) => !q || norm(q).split(' ').every(w => norm(n).includes(w))));
+  $('#bnames').replaceChildren(...[...new Set(everything().flatMap(i => i.badges || []))].map(n => h('option', { value: n })));
   const title = $('#all-t');
-  title.hidden = !list.length;
-  title.replaceChildren(q ? 'Résultats' : badge || (tab === 'movies' ? 'Tous les films' : 'Toutes les séries'), h('small', {}, String(list.length)));
+  title.hidden = !list.length || !!badge;
+  title.replaceChildren(q ? 'Résultats' : tab === 'movies' ? 'Tous les films' : 'Toutes les séries', h('small', {}, String(list.length)));
   fillGrid(list);
 }
 
@@ -75,8 +78,8 @@ function emptyMessage() {
     isAdmin() && ME.local ? h('button', { class: 'btn primary', onclick: openSettings }, 'Choisir mes dossiers') : h('p', { class: 'small' }, 'Les dossiers se choisissent depuis le PC qui héberge HomeReel, avec un profil administrateur.'));
 }
 function fillGrid(list) {
-  const g = $('#grid');
-  g.replaceChildren();
+  const g = $('#grid'), sagas = $('#sagas');
+  g.replaceChildren(); sagas.hidden = true;
   if (gridObserver) { gridObserver.disconnect(); gridObserver = null; }
   if (!list.length) { g.append(emptyMessage()); return; }
   let n = 0;
@@ -84,7 +87,7 @@ function fillGrid(list) {
   g.append(sentinel);
   const more = () => {
     for (const end = Math.min(n + PAGE, list.length); n < end; n++) g.insertBefore(gridCard(list[n]), sentinel);
-    if (n >= list.length) { sentinel.remove(); if (gridObserver) gridObserver.disconnect(); }
+    if (n >= list.length) { sentinel.remove(); if (gridObserver) gridObserver.disconnect(); sagas.hidden = !sagas.children.length; }   // les sagas viennent après le dernier titre
     else if (gridObserver) { gridObserver.unobserve(sentinel); gridObserver.observe(sentinel); }   // relance la surveillance
   };
   if (typeof IntersectionObserver === 'undefined') { while (n < list.length) more(); return; }
@@ -124,7 +127,7 @@ function park() {
   if (parked !== null || !ready) return;
   parked = window.scrollY; $('#app').classList.add('parked');
   if (gridObserver) { gridObserver.disconnect(); gridObserver = null; }
-  for (const s of ['#grid', '#rails', '#hero']) $(s).replaceChildren();
+  for (const s of ['#grid', '#sagas', '#rails', '#hero']) $(s).replaceChildren();
   $('#hero').style.backgroundImage = '';
 }
 function unpark() {
@@ -132,19 +135,46 @@ function unpark() {
   const y = parked;
   parked = null; $('#app').classList.remove('parked');
   render();
+  scrollBack(y);
+}
+function scrollBack(y) {   // la grille se remplit jusqu'à retrouver la même place
   while (gridObserver && document.documentElement.scrollHeight < y + innerHeight && $('.sentinel')) growGrid();
   try { window.scrollTo(0, y); } catch (e) { /* rien */ }
 }
 
-function renderChips(all) {
-  const names = {};
-  for (const i of all) for (const n of groupsOf(i)) (names[n] = names[n] || []).push(i);
-  const box = $('#chips');
-  box.replaceChildren(...Object.entries(names).filter(([n, l]) => l.length > 1 || n === badge)
-    .sort((a, b) => (b[0] === badge) - (a[0] === badge) || b[1].length - a[1].length).slice(0, 40)
-    .map(([n, l]) => h('button', { class: 'chip' + (n === badge ? ' on' : ''), 'aria-pressed': String(n === badge), onclick: () => { badge = badge === n ? '' : n; render(); } }, `${n} · ${l.length}`)));
-  box.hidden = !box.children.length;
-  $('#bnames').replaceChildren(...[...new Set(everything().flatMap(i => i.badges || []))].map(n => h('option', { value: n })));
+/* ===== Sagas et badges : toutes visibles sous la grille. Leurs titres restent aussi un par un parmi les autres. ===== */
+let sagaFrom = 0;
+function sagasOf(all) {
+  const by = new Map(), mine = new Set(all.flatMap(i => i.badges || []));
+  for (const i of all) for (const n of groupsOf(i)) by.set(n, [...(by.get(n) || []), i]);
+  return [...by].filter(([n, l]) => l.length > 1 || mine.has(n)).sort((a, b) => a[0].localeCompare(b[0]));
+}
+function sagaTile(name, list) {
+  const old = [...list].sort((a, b) => (a.year || 9999) - (b.year || 9999)), cover = old.find(i => i.backdrop) || old.find(i => i.poster) || old[0];
+  const image = cover.backdrop || cover.poster;
+  return h('button', { class: 'ctile', title: name, onclick: () => openSaga(name) },
+    image ? h('img', { src: imgUrl(image, 480), alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'fb' }),
+    h('span', { class: 't' }, name, h('small', {}, plural(list.length, tab === 'movies' ? 'film' : 'série'))));
+}
+function renderSagas(sagas) {
+  $('#sagas').replaceChildren(...(sagas.length ? [h('h2', { class: 'sep', id: 'sagas-t' }, 'Sagas', h('small', {}, String(sagas.length))),
+    h('div', { class: 'grid vgrid' }, ...sagas.map(([n, l]) => sagaTile(n, l)))] : []));
+}
+function renderSaga(count) {   // une saga ouverte : son nom, et le retour à toute la liste
+  const bar = $('#vbar');
+  bar.hidden = !badge;
+  bar.replaceChildren(...(badge ? [h('button', { class: 'btn ghost', onclick: closeSaga }, icon('back'), tab === 'movies' ? 'Tous les films' : 'Toutes les séries'),
+    h('h2', { class: 'sec2' }, badge, h('small', {}, String(count)))] : []));
+}
+function openSaga(name) {
+  sagaFrom = window.scrollY; badge = name; render();
+  try { window.scrollTo(0, 0); } catch (e) { /* pas de défilement possible */ }
+}
+function closeSaga() { badge = ''; render(); scrollBack(sagaFrom); }
+function goSaga(name) {   // depuis une fiche, qui peut être ouverte dans l'autre onglet
+  closeP();
+  if (!lib[tab].some(i => groupsOf(i).has(name))) selectTab(tab === 'movies' ? 'shows' : 'movies');
+  openSaga(name);
 }
 
 function renderBulk(q, list) {
@@ -154,7 +184,7 @@ function renderBulk(q, list) {
     bk.append(h('span', {}, `${list.length} résultats`));
     if (isAdmin()) {
       const inp = h('input', { type: 'text', value: q, list: 'bnames', placeholder: 'Nom du badge', 'aria-label': 'Nom du badge' });
-      bk.append(inp, h('button', { class: 'btn', onclick: async () => { if (inp.value.trim() && await send('/api/badges', { name: inp.value, keys: list.map(i => i.key) })) await load(); } }, 'Ajouter à ce badge'));
+      bk.append(inp, h('button', { class: 'btn', onclick: async () => { const name = inp.value.trim(); if (name && await send('/api/badges', { name, keys: list.map(i => i.key) })) { toast(`${plural(list.length, 'titre')} dans « ${name} ».`); await load(); } } }, 'Ajouter à ce badge'));
     }
   }
   bk.hidden = !bk.children.length;
@@ -179,17 +209,7 @@ function renderHero(browsing) {
 }
 async function dropCont(it) { if (await send('/api/drop', { key: it.key })) { toast(`« ${it.title} » reviendra ici à la prochaine lecture.`); load(); } }
 
-/* ===== Accueil en rangées ===== */
-const seeded = seed => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
-function shuffle(list, salt) {   // tirage qui change chaque jour, mais pas à chaque affichage
-  const rnd = seeded(Math.floor(Date.now() / 864e5) * 31 + salt * 977 + 1), l = [...list];
-  for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
-  return l;
-}
-function rail(title, cards, cls = '') {
-  const id = 'r-' + norm(title).replace(/ /g, '-');
-  return h('section', { class: 'rail-sec', 'aria-labelledby': id }, h('h2', { class: 'sec', id }, title), h('div', { class: 'rail ' + cls }, ...cards));
-}
+/* ===== Titres en cours ===== */
 function contCard(x) {
   const it = byKey(x.key);
   if (!it) return null;
@@ -201,36 +221,10 @@ function contCard(x) {
   b.oncontextmenu = ev => titleMenu(ev, it);
   return b;
 }
-function sagaCard(name, list) {
-  const cover = list.find(i => i.backdrop) || list[0];
-  const b = h('button', { class: 'wide', title: name },
-    cover.backdrop ? h('img', { src: imgUrl(cover.backdrop, 480), alt: '', loading: 'lazy', decoding: 'async' }) : art(cover, 1),
-    h('span', { class: 't' }, name, h('small', {}, plural(list.length, 'titre'))));
-  b.onclick = () => { badge = name; render(); $('#all-t').scrollIntoView?.({ block: 'start' }); };
-  return b;
-}
-function renderRails(browsing, all) {
-  const box = $('#rails'), out = [];
-  if (browsing) {
-    const cont = lib.cont.slice(1).map(contCard).filter(Boolean);
-    if (cont.length) out.push(rail('Aussi en cours', cont));
-    if (all.length > 12) {
-      out.push(rail('Ajouts récents', [...all].sort(SORTS.new).slice(0, 18).map(gridCard), 'posters'));
-      const busy = new Set(lib.cont.map(x => x.key));
-      const tonight = all.filter(i => !watched(i) && !busy.has(i.key) && (!i.runtime || i.runtime <= 135 || tab === 'shows') && (!i.vote || i.vote >= 6.3));
-      if (tonight.length > 5) out.push(rail(tab === 'movies' ? 'À regarder ce soir' : 'À commencer', shuffle(tonight, 1).slice(0, 12).map(gridCard), 'posters'));
-      const sagas = {};
-      for (const i of all) for (const n of groupsOf(i)) (sagas[n] = sagas[n] || []).push(i);
-      const big = Object.entries(sagas).filter(([, l]) => l.length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 16);
-      if (big.length > 2) out.push(rail('Sagas et badges', big.map(([n, l]) => sagaCard(n, l))));
-      const genres = {};
-      for (const i of all) for (const g of (i.genres || '').split(', ').filter(Boolean)) (genres[g] = genres[g] || []).push(i);
-      Object.entries(genres).filter(([, l]) => l.length > 7).sort((a, b) => b[1].length - a[1].length).slice(0, 4)
-        .forEach(([g, l], n) => out.push(rail(g, shuffle(l, n + 2).slice(0, 16).map(gridCard), 'posters')));
-    }
-  }
-  box.replaceChildren(...out);
-  box.hidden = !out.length;
+function renderCont(browsing) {
+  const box = $('#rails'), cards = browsing ? lib.cont.slice(1).map(contCard).filter(Boolean) : [];
+  box.replaceChildren(...(cards.length ? [h('section', { 'aria-labelledby': 'cont-t' }, h('h2', { class: 'sec', id: 'cont-t' }, 'Aussi en cours'), h('div', { class: 'rail' }, ...cards))] : []));
+  box.hidden = !cards.length;
 }
 function skeleton() {
   $('#grid').className = 'grid';

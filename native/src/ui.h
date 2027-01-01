@@ -48,7 +48,7 @@ struct App {
     bool shows = false, unseen = false, mine = false; int sort = 0; string genre, badge; Field query, *field = nullptr;
     Scroll sc[4]; std::unordered_map<string, Scroll> rails;
     vector<TitleP> list; bool dirty = true;
-    struct Rail { string id, name; vector<TitleP> t; vector<int> cont; vector<string> tags; int kind = 0; }; vector<Rail> rows;
+    struct Saga { string name; int n; TitleP cover; }; vector<Saga> sagas; float sagaFrom = 0; void openSaga(const string& name); void closeSaga();
     void rebuild(); void setTab(bool tv); void setSort(int n);
     // fiche
     TitleP cur; int season = -1; long long ver = 0; bool more = false;
@@ -62,7 +62,7 @@ struct App {
     struct Dialog { bool on = false; string title, text, ok; Field f; bool input = false; std::function<void(string)> done; vector<Found> found; bool busy = false; std::function<void(Found)> pick; string err; } dlg;
     void ask(const string& title, const string& text, const string& ok, std::function<void(string)> done, bool input = false, bool secret = false);
     void fix(const TitleP& t);
-    vector<Profile> people; Field setKey, pinField; long long pinFor = 0; string note; vector<string> folders; void openSettings();
+    vector<Profile> people; Field setKey, pinField; long long pinFor = 0; string note; vector<string> folders, clips; void openSettings(); void addFolder(bool clip); void saveFolders();
 private:
     void header(); void home(); void detail(); void settings(); void login(); void overlay(); void bars();
     float button(Stage& st, const string& id, const string& label, const string& ic, float x, float y, int kind, std::function<void()> f, float h = 40);

@@ -44,3 +44,6 @@ native/obj/
 *.dll
 *.zip
 *.7z
+# HomeReel.zip extrait ici : ces deux fichiers accompagnent le programme
+/LICENSE.txt
+/LISEZ-MOI.txt

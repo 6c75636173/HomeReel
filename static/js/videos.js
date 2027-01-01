@@ -25,7 +25,7 @@ async function createCat() {
   if (name && await send('/api/cats', { name })) await load();
 }
 function renderVideos() {
-  for (const s of ['#hero', '#rails', '#chips', '#bulk', '#all-t']) $(s).hidden = true;
+  for (const s of ['#hero', '#rails', '#bulk', '#all-t', '#sagas']) $(s).hidden = true;
   $('#filters-dot').hidden = true;
   if (gridObserver) { gridObserver.disconnect(); gridObserver = null; }
   const q = $('#q').value.trim(), g = $('#grid'), top = $('#vbar'), admin = isAdmin();

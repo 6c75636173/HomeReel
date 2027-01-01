@@ -1,5 +1,23 @@
 # Nouveautés
 
+## 4.2.0
+
+### Ajouts
+
+- **Tous les films dans une seule grille**, comme avant, et pareil pour les séries. Plus de rangées par genre
+- **Toutes les sagas en dessous**, après une séparation discrète, sans barre de défilement. Leurs films restent aussi visibles un par un dans la grille. Un clic ouvre la saga dans l'ordre de sortie, et le retour ramène au même endroit
+- **Téléchargements visibles dans le terminal** avec `python app.py` : chaque affiche, fond et image d'épisode, avec le chemin du fichier enregistré, puis un bilan
+- `HomeReel.exe` : les dossiers de vidéos personnelles se choisissent aussi dans ses réglages
+
+### Corrections
+
+- **Un dossier de vidéos n'est plus jamais analysé comme des films**, même s'il est aussi dans « Films et séries » ou dans un dossier plus grand. Les vidéos déjà prises pour des films retournent dans l'onglet Vidéos avec leur progression, et rendent les affiches et les résumés qu'elles avaient pris
+- Si un dossier « Videos » est rangé dans les films, HomeReel propose au démarrage de le réserver à l'onglet Vidéos
+- Changer les dossiers prend effet tout de suite, sans attendre la fin de l'analyse en cours
+- **Une affiche effacée du dossier `cache` est redemandée** au lancement suivant, comme les fonds et les images d'épisodes. Avant, elle restait vide
+- `HomeReel.exe` : deux films reliés à la même fiche TMDB pouvaient se gêner, et l'un des deux restait sans affiche jusqu'au lancement suivant
+- Une image impossible à enregistrer n'est plus annoncée comme une clé TMDB refusée
+
 ## 4.0.1
 
 ### Ajouts

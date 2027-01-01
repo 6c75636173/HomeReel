@@ -52,6 +52,7 @@ bool statFile(const string& p, long long& size, double& mtime);
 struct Entry { string name; bool dir; };
 vector<Entry> listDir(const string& p);
 
+string sha1(const string& s);
 string pbkdf2(const string& pin, const string& salt);  // codes de profil, compatibles avec la version Python
 string randomHex(int bytes);
 

@@ -81,11 +81,11 @@ function toast(msg) {
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3600);
 }
-function dialog({ title, text = '', input = null, ok = 'Valider' }) {   // boîte de saisie ou de confirmation
+function dialog({ title, text = '', input = null, ok = 'Valider', no = 'Annuler' }) {   // boîte de saisie ou de confirmation
   return new Promise(resolve => {
     const dlg = $('#dlg'), form = $('#dlg-form'), inp = $('#dlg-in'), before = document.activeElement;
     $('#dlg-t').textContent = title; $('#dlg-x').textContent = text; $('#dlg-x').hidden = !text;
-    inp.hidden = input === null; inp.value = input ?? ''; $('#dlg-ok').textContent = ok;
+    inp.hidden = input === null; inp.value = input ?? ''; $('#dlg-ok').textContent = ok; $('#dlg-no').textContent = no;
     dlg.hidden = false;
     (input === null ? $('#dlg-ok') : inp).focus();
     const done = v => { dlg.hidden = true; form.onsubmit = null; $('#dlg-no').onclick = null; dlg.onclick = null; before?.focus?.(); resolve(v); };

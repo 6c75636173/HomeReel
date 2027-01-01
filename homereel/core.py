@@ -118,7 +118,8 @@ app.config["MAX_CONTENT_LENGTH"] = 12 * 2**20
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 
-status = {"running": False, "msg": ""}
+status = {"running": False, "msg": "", "rev": 0}   # rev change dès que la liste des fichiers est à jour
+AGAIN = threading.Event()   # une analyse est demandée pendant une autre : les étapes longues s'arrêtent, et on reprend au début
 
 
 class Connection(sqlite3.Connection):
@@ -219,6 +220,28 @@ def under(path, folder):
         return True
     except ValueError:
         return False
+
+
+def is_clip(path):
+    """Dans un dossier de l'onglet Vidéos ? Ses fichiers ne sont alors ni des films ni des séries,
+    même si ce dossier (ou celui qui le contient) est aussi dans « Films et séries »."""
+    return any(under(path, v) for v in CFG.get("video_folders", []))
+
+
+def say(text):
+    """Une ligne dans le terminal (dans homereel.log pour l'application de bureau). Ne fait jamais échouer l'appelant."""
+    out = sys.stdout
+    if out is None:
+        return
+    try:
+        try:
+            out.write(text + "\n")   # une seule écriture : les lignes de plusieurs téléchargements ne se mélangent pas
+        except UnicodeEncodeError:   # terminal qui ne connaît pas tous les caractères
+            enc = out.encoding or "ascii"
+            out.write(text.encode(enc, "replace").decode(enc) + "\n")
+        out.flush()
+    except (OSError, ValueError):   # terminal fermé
+        pass
 
 
 def my_lang():

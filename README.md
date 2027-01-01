@@ -41,9 +41,10 @@ Gratuit, open source, sans compte ni abonnement. Tu choisis tes dossiers, HomeRe
 |---|---|
 | ![Fiche d'un film : résumé, note, durée, distribution](docs/fiche.png) | ![Fiche d'une série : saisons et épisodes](docs/serie.png) |
 | **Toute la bibliothèque** | **Le lecteur** |
-| ![Grille d'affiches avec la progression de chaque titre](docs/films.png) | ![Commandes du lecteur et choix des sous-titres](docs/lecteur.png) |
+| ![Fin de la grille des films, puis toutes les sagas](docs/films.png) | ![Commandes du lecteur et choix des sous-titres](docs/lecteur.png) |
 
 - **Affiches, résumés, notes et acteurs** viennent de [TMDB](https://www.themoviedb.org), puis restent sur ton PC.
+- **Tous tes titres dans une seule grille**, puis toutes tes sagas réunies en dessous.
 - **Une recherche tolérante** : accents, ponctuation, titre original, saga ou acteur.
 - **Des badges** pour réunir tout un univers, en plus des sagas reconnues automatiquement.
 - **Une fiche à corriger ?** Cherche le bon titre et choisis-le dans la liste.
@@ -156,6 +157,9 @@ Vérifie d'abord ta clé TMDB dans les réglages. Ensuite, sur la fiche : **⋯*
 
 **Un nouveau film n'apparaît pas ?**
 Appuie sur **F5**. Les dossiers sont aussi relus à chaque lancement.
+
+**Mes vidéos personnelles se mélangent aux films ?**
+Dans les réglages, ajoute leur dossier à **Vidéos personnelles** (**Vidéos** dans la version Python). Il disparaît des films et des séries, même s'il était aussi dans leur liste.
 
 **J'ai débranché mon disque, est-ce que je perds tout ?**
 Non. Si un dossier est introuvable, HomeReel ne supprime rien.

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import jsonify, request
 
-from .core import CACHE, CFG, app, db, discard, requests, status
+from .core import AGAIN, CACHE, CFG, app, db, discard, requests, say, status
 
 
 TMDB = "https://api.themoviedb.org/3"
@@ -34,8 +34,19 @@ def is_image(data):
     return data[:3] == b"\xff\xd8\xff" or data[:4] == b"\x89PNG" or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
 
 
-def grab(path, name, size="w500"):
-    """Télécharge une image. Renvoie "" si TMDB n'en a pas, None si le téléchargement a échoué (à retenter)."""
+DOWNLOADS, _COUNT = {"images": 0}, threading.Lock()   # images téléchargées depuis le lancement
+FAILED = set()   # images déjà annoncées en échec pendant ce passage : une ligne chacune suffit
+
+
+def _fail(name, text):
+    if name not in FAILED:
+        FAILED.add(name)
+        say(f"  Échec      {text}")
+
+
+def grab(path, name, size="w500", what=""):
+    """Télécharge une image, et l'annonce dans le terminal avec son chemin (`what` : ce que c'est).
+    Renvoie "" si TMDB n'en a pas, None si le téléchargement a échoué (à retenter)."""
     if not path:
         return ""
     f = CACHE / name
@@ -43,29 +54,41 @@ def grab(path, name, size="w500"):
         try:
             r = requests.get(f"https://image.tmdb.org/t/p/{size}{path}", timeout=15)
         except requests.RequestException:
-            return None
+            return _fail(name, f"{what or name}  (pas de réponse, nouvel essai au prochain passage)")
         if r.status_code != 200 or not is_image(r.content):
-            return None
+            return _fail(name, f"{what or name}  (réponse {r.status_code}, nouvel essai au prochain passage)")
         tmp = f.with_name(f"{name}.{threading.get_ident()}.tmp")
-        tmp.write_bytes(r.content)
-        os.replace(tmp, f)
+        try:
+            tmp.write_bytes(r.content)
+            os.replace(tmp, f)
+        except OSError as e:   # disque plein, dossier protégé… ou la même image arrivée au même instant pour un autre fichier
+            discard(tmp)
+            if f.exists():
+                return name
+            return _fail(name, f"{what or name}  (écriture impossible dans {CACHE} : {e.strerror})")
+        with _COUNT:
+            DOWNLOADS["images"] += 1
+        say(f"  {what or name}  →  {f}")
     return name
 
 
-def drop_bad_images():
-    """Retire du cache les pages d'erreur enregistrées comme images par les versions précédentes : elles seront redemandées."""
-    bad = []
+def check_images():
+    """Oublie les images à redemander : celles dont le fichier a disparu (cache vidé), et les pages d'erreur
+    enregistrées comme images par les versions précédentes."""
+    good, bad = set(), []
     for f in CACHE.glob("*.jpg"):
         with open(f, "rb") as h:
-            if not is_image(h.read(12)):
+            if is_image(h.read(12)):
+                good.add(f.name)
+            else:
                 bad.append(f)
-    if not bad:
-        return
     with db() as c:
-        for f in bad:
-            c.execute("UPDATE meta SET poster=NULL WHERE poster=?", (f.name,))
-            c.execute("UPDATE meta SET backdrop=NULL WHERE backdrop=?", (f.name,))
-            c.execute("DELETE FROM episodes WHERE still=?", (f.name,))
+        for col in ("poster", "backdrop"):
+            rows = c.execute(f"SELECT key, {col} AS file FROM meta WHERE {col} > ''").fetchall()
+            c.executemany(f"UPDATE meta SET {col}=NULL WHERE key=?", [(r["key"],) for r in rows if r["file"] not in good])
+        rows = c.execute("SELECT key, season, episode, still FROM episodes WHERE still > ''").fetchall()
+        c.executemany("UPDATE episodes SET still=NULL WHERE key=? AND season=? AND episode=?",
+                      [tuple(r)[:3] for r in rows if r["still"] not in good])
     discard(*bad)
 
 
@@ -102,13 +125,14 @@ def apply_tmdb(key, kind, tid, lock=False):
         director = ", ".join(p["name"] for p in d.get("created_by") or [])
     runtime = d.get("runtime") or (d.get("episode_run_time") or [None])[0]
     similar = ",".join(str(x["id"]) for x in (d.get("similar") or {}).get("results", [])[:20])
+    title = f"{d.get('title') or d.get('name')}{f' ({year})' if year else ''}"
+    poster = grab(d.get("poster_path"), f"{kind}_{tid}.jpg", what=f"Affiche    {title}")
+    backdrop = grab(d.get("backdrop_path"), f"{kind}_{tid}_bg.jpg", "w780", what=f"Fond       {title}")
     with db() as c:
         c.execute("""UPDATE meta SET title=?, year=COALESCE(?, year), overview=?, poster=?, backdrop=?,
                      genres=?, vote=?, tmdb_id=?, locked=?, orig=?, collection=?,
                      actors=?, director=?, runtime=?, similar=?, age=? WHERE key=?""",
-                  (d.get("title") or d.get("name"), int(year) if year else None, d.get("overview", ""),
-                   grab(d.get("poster_path"), f"{kind}_{tid}.jpg"),
-                   grab(d.get("backdrop_path"), f"{kind}_{tid}_bg.jpg", "w780"),
+                  (d.get("title") or d.get("name"), int(year) if year else None, d.get("overview", ""), poster, backdrop,
                    ", ".join(g["name"] for g in d.get("genres", [])), d.get("vote_average"),
                    tid, int(lock), orig, coll, actors, director, runtime, similar, age_of(d), key))
 
@@ -144,7 +168,7 @@ def in_parallel(fn, rows, label):
     refused, done, lock = threading.Event(), [0], threading.Lock()
 
     def work(r):
-        if refused.is_set():
+        if refused.is_set() or AGAIN.is_set():
             return
         with lock:
             done[0] += 1
@@ -176,15 +200,17 @@ def fetch_episodes():
     if not key_ok():
         return
     with db() as c:
-        todo = c.execute("""SELECT DISTINCT m.key, m.tmdb_id, i.season FROM meta m JOIN items i ON i.key=m.key
-            WHERE m.kind='tv' AND m.tmdb_id IS NOT NULL AND NOT EXISTS
-            (SELECT 1 FROM episodes e WHERE e.key=m.key AND e.season=i.season)""").fetchall()
+        todo = c.execute("""SELECT DISTINCT m.key, m.title, m.tmdb_id, i.season FROM meta m JOIN items i ON i.key=m.key
+            WHERE m.kind='tv' AND m.tmdb_id IS NOT NULL
+            AND (NOT EXISTS (SELECT 1 FROM episodes e WHERE e.key=m.key AND e.season=i.season)
+                 OR EXISTS (SELECT 1 FROM episodes e WHERE e.key=m.key AND e.season=i.season AND e.still IS NULL))""").fetchall()
 
     def one(r):
         d = tmdb(f"/tv/{r['tmdb_id']}/season/{r['season']}")
         rows = []
         for e in d.get("episodes", []):
-            still = grab(e.get("still_path"), f"ep_{r['tmdb_id']}_{r['season']}_{e['episode_number']}.jpg", "w300") or ""
+            still = grab(e.get("still_path"), f"ep_{r['tmdb_id']}_{r['season']}_{e['episode_number']}.jpg", "w300",
+                         what=f"Épisode    {r['title']} S{r['season']:02d}E{e['episode_number']:02d}")   # None : image à redemander
             rows.append((r["key"], r["season"], e["episode_number"], e.get("name", ""), e.get("overview", ""), still))
         with db() as c:
             c.executemany("INSERT OR REPLACE INTO episodes VALUES(?,?,?,?,?,?)", rows)

@@ -107,9 +107,9 @@ function drawCard(it, loading = false, season = null) {
 }
 
 function badgeRow(it) {
-  const tags = (it.badges || []).map(n => h('span', { class: 'chip on' }, h('button', { class: 'plain', onclick: () => { closeP(); badge = n; render(); } }, n),
+  const tags = (it.badges || []).map(n => h('span', { class: 'chip on' }, h('button', { class: 'plain', onclick: () => goSaga(n) }, n),
     isAdmin() ? h('button', { class: 'x2', title: 'Retirer ce badge', 'aria-label': `Retirer le badge ${n}`, onclick: async () => { if (await send('/api/badges/remove', { name: n, key: it.key })) refreshCard(); } }, icon('close')) : null));
-  if (it.collection && !(it.badges || []).includes(it.collection)) tags.push(h('button', { class: 'chip', title: 'Saga TMDB', onclick: () => { closeP(); badge = it.collection; render(); } }, it.collection));
+  if (it.collection && !(it.badges || []).includes(it.collection)) tags.push(h('button', { class: 'chip', title: 'Saga TMDB', onclick: () => goSaga(it.collection) }, it.collection));
   return tags.length ? h('div', { class: 'row tags' }, ...tags) : null;
 }
 async function addBadge(it) {
